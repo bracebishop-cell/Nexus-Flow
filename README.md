@@ -1,48 +1,80 @@
-# Nexus Flow 0.1.0
+<div align="center">
 
-Nexus Flow adds an administrator-only Home Assistant sidebar panel for a MikroTik gateway and TP-Link Deco mesh. It reads existing entities locally. It does not configure your routers, scan addresses or log in to your hardware.
+<img src="custom_components/nexus_flow/brand/icon.png" alt="Nexus Flow nodes logo" width="84">
 
-## Install through Home Assistant Marketplace
+# Nexus Flow
 
-[![Open Nexus Flow in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration)
+**See how your MikroTik router, TP-Link Deco mesh and clients connect in Home Assistant.**
 
-1. Open the badge in an administrator account with GitHub connected to Marketplace. Review the custom repository and install **Nexus Flow**.
-2. Restart Home Assistant if prompted.
-3. [Start Nexus Flow setup](https://my.home-assistant.io/redirect/config_flow_start/?domain=nexus_flow) or open **Settings → Devices & services → Add integration → Nexus Flow**.
-4. Open **Nexus Flow → Settings** from the sidebar. Save monitoring before changing individual devices. Each save refreshes both forms.
+[![Release](https://img.shields.io/github/v/release/bracebishop-cell/Nexus-Flow?color=36c5aa&label=release)](https://github.com/bracebishop-cell/Nexus-Flow/releases/latest)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Custom%20integration-28a9df)](https://www.home-assistant.io/)
+[![Setup](https://img.shields.io/badge/Setup-UI%20only-697ddf)](docs/setup.md)
 
-For older installations with HACS, [open the HACS repository](https://my.home-assistant.io/redirect/hacs_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration) or add `https://github.com/bracebishop-cell/Nexus-Flow` as a custom repository of type **Integration**.
+[![Install via Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration)
+[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration)
 
-## Connect the readings
+[Quick start](#quick-start) · [Setup guide](docs/setup.md) · [Troubleshooting](docs/troubleshooting.md) · [Release notes](CHANGELOG.md)
 
-| Field | Select |
-|---|---|
-| Gateway connectivity | A binary sensor or tracker that reports router reachability. An Ethernet link sensor only measures its own port. |
-| Internet reachability | A separate external reachability binary sensor. Leaving it blank keeps internet status Unknown. |
-| WAN download / upload | MikroTik WAN receive / transmit rates on the same internet-facing interface. Pick rates such as bit/s, Mbps, kB/s or MiB/s. Cumulative byte counters are ignored. |
-| Latency / packet loss | External probe sensors in ms and %. |
-| CPU, memory, temperature, uptime | Existing MikroTik sensor readings with their original units. |
+</div>
 
-Nexus Flow discovers enabled device trackers from supported MikroTik and Deco platforms. Devices with the same MAC are combined, normally preferring Deco association data. Randomised addresses may appear as different clients. Only online/offline style states are interpreted as connectivity. Unknown stays unknown.
+![Nexus Flow Skyline showing a MikroTik gateway, three Deco nodes and four clients](docs/images/skyline.jpg)
 
-In Settings → Device mapping, choose a device or Add another entity. Set the main Deco role first and save. Set satellite Deco roles and verify each parent. Leave the parent on Automatic for roaming clients. Set Unassigned for an uncertain connection. An explicit parent overrides roaming. The main Deco defaults to the gateway. A missing uplink has no line. A dotted line means the uplink is known but the medium is unclear. Give generic clients a recognisable name and icon. Use Hide for devices you don't want displayed. Reset override removes manual settings for the selected entity.
+*Skyline view with simulated devices and readings. The dashboard runs locally inside Home Assistant.*
 
-## Use the dashboard
+## Follow a connection
 
-- In Map, switch between 3D Skyline, 2D and 3D Orbit. Drag in 3D to rotate, shift-drag or use two fingers to pan, pinch or scroll to zoom. Use Reset after zooming or changing orientation. Auto orbit stops on selection. Large networks are paged by client. All detected infrastructure stays on each page.
-- Select a name or device to highlight its path. Click devices in the path to inspect upstream equipment. If a label is crowded, use Devices to search by name, IP, entity or MAC.
-- When a registry configuration URL is available, inspect it before opening. Otherwise expand Set web interface URL and enter a verified http or https address including the port and path if needed. Never embed credentials. Open web interface launches the address directly from your browser. Your phone or laptop needs a working route to the device. Some Deco models use one shared page or an app. Nexus Flow cannot create a web interface on such devices.
-- Animated traffic uses reported client rates. The animation shows direction and relative intensity, not individual packets. Devices without supported rate measurements have static links. The overall WAN reading is independent of per-client readings.
-- Router lists mapped readings and other MikroTik sensors. Mesh lists the configured Deco units. Events keeps up to 150 recent transitions. Analytics accumulates one-minute samples over a rolling day from installation. Availability uses known samples. Health is the fraction of known checks passing, with thresholds described in Analytics. Check coverage alongside the percentage.
-- Notifications are off initially. Enable them in Settings to get a persistent Home Assistant notification after two minutes offline for infrastructure, mapped internet or clients marked critical. An offline ancestor groups downstream faults. This release does not send mobile push messages.
-- The dashboard refreshes about every 10 seconds while visible. The backend checks state changes every 15 seconds. Short transitions may not be captured. A stale source still reporting Online cannot be distinguished from an unchanged healthy source. No independent internet probes run inside Nexus Flow.
+If the living room TV starts buffering, select it on the map. Its highlighted path shows which Deco serves it and how that node connects to the gateway. Check the signal and traffic readings, then compare them with the router's WAN rates and internet reachability.
 
-## Troubleshooting and privacy
+| Trace a path in 2D | Explore the mesh in 3D |
+| :--- | :--- |
+| [![The selected Smart TV and its path through the lounge Deco](docs/images/path.jpg)](docs/images/path.jpg) | [![Orbit layout with the router at the centre](docs/images/orbit.jpg)](docs/images/orbit.jpg) |
+| Select any hop to inspect its address, uplink and available metrics. | Rotate, tilt and zoom, or switch between models and photo icons. |
 
-If a tab looks empty, confirm the original integration has enabled entities in Developer tools → States. Add a tracker manually if its platform or attributes differ. Missing or unsupported metrics display a dash. Home Assistant administrator access is required. Refresh after updates. For setup problems check Settings → System → Logs for nexus_flow.
+## Quick start
 
-All shared settings, recent samples, device names and events are stored locally in Home Assistant storage. Removing the integration through Devices & services clears its storage. To uninstall, remove the entry first, then the nexus_flow directory and restart. This leaves the existing MikroTik and Deco integrations intact.
+You need a Home Assistant administrator account and existing network entities. Nexus Flow reads enabled trackers and sensors from [MikroTik Router](https://github.com/tomaae/homeassistant-mikrotik_router) and [TP-Link Deco](https://github.com/amosyuen/ha-tplink-deco). The dashboard does not need your router password.
 
-## Validation
+1. **Install** from [Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration) or [HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration). This is a custom repository. If asked, select **Integration** and restart Home Assistant.
+2. **[Add Nexus Flow](https://my.home-assistant.io/redirect/config_flow_start/?domain=nexus_flow)** under Settings → Devices & services. Refresh your browser and open Nexus Flow in the sidebar.
+3. **Map your sensors** in Nexus Flow → Settings. Choose separate gateway and internet connectivity sensors. Select WAN receive and transmit rates, then save monitoring.
+4. **Review the map.** Check the main Deco and satellite uplinks. Leave client uplinks on Automatic to follow roaming.
 
-Tested in an isolated Home Assistant Core 2026.2.3 environment with simulated entity data, loopback networking and a stub for local adapter detection. The tests used a 3.13 Python environment with a compatible newer lru-dict dependency and a Chromium browser at desktop and mobile widths. Live hardware, the iOS companion app, and other Core versions were not tested. The tests folder contains standalone mapping tests. Run them with `python -m unittest discover -s tests` from the extracted project root. Only the nexus_flow folder is required on the server.
+<details>
+<summary>Install by repository URL or manually</summary>
+
+Add the following URL as a custom repository of type **Integration**.
+
+```text
+https://github.com/bracebishop-cell/Nexus-Flow
+```
+
+For manual installation, extract the [latest release source ZIP](https://github.com/bracebishop-cell/Nexus-Flow/releases/latest) and copy only `custom_components/nexus_flow` into your Home Assistant `config/custom_components` folder. Restart and continue at step 2.
+
+</details>
+
+## What the dashboard shows
+
+| View | What you can do |
+| --- | --- |
+| Map | Switch between Skyline, 2D and Orbit. Select a device to trace its route. |
+| Devices | Search by name, entity, IP or MAC. Open a configured device web interface. |
+| Mesh | Check Deco status, parent nodes and the connection information each tracker reports. |
+| Router | Compare WAN rates, CPU, memory, temperature and uptime. |
+| Analytics | Review 24 hours of one-minute samples and see how many health checks have data. |
+| Events | Review the latest 150 device discoveries, status transitions and uplink changes. |
+| Settings | Save shared mappings, icons, device names, management URLs and alert preferences. |
+
+## Reading the map
+
+- **Solid lines** show wired connections. **Dashed lines** show Wi-Fi. Dots indicate an unknown connection type. An unassigned device has no uplink line.
+- **Moving particles** represent reported client traffic. A quiet link may have no rate data. Select the device to check.
+- **Unknown** means a reading is missing or cannot be interpreted. The health percentage excludes unknown checks, so review the coverage beside it.
+- **Optional alerts** group affected devices under a failed upstream node. After two minutes offline, Home Assistant displays a persistent notification.
+
+## Support and privacy
+
+Nexus Flow stores settings, recent samples and event history in Home Assistant. It does not scan your network or change router settings. Device management links open directly in your browser.
+
+Read the [configuration guide](docs/setup.md) or [troubleshooting notes](docs/troubleshooting.md). When [reporting an issue](https://github.com/bracebishop-cell/Nexus-Flow/issues/new/choose), remove credentials, IP addresses, MAC addresses and identifying names from screenshots and logs.
+
+**Testing** · The first release was tested with simulated entities on Home Assistant Core 2026.2.3. Live hardware and the iOS companion app still need verification.

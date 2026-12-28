@@ -1,0 +1,21 @@
+# Troubleshooting Nexus Flow
+
+[Overview](../README.md) · [Sensor mapping](setup.md) · [Report a problem](https://github.com/bracebishop-cell/Nexus-Flow/issues/new/choose)
+
+| Symptom | First check |
+| --- | --- |
+| The sidebar item is missing | Sign in as an administrator. Confirm Nexus Flow is loaded under Devices & services, refresh your browser and check the sidebar visibility settings. |
+| Only the gateway is visible | In Developer tools → States, look for enabled device trackers. In Nexus Flow → Settings → Device mapping, choose Add another entity for a missing tracker. |
+| Internet says Unknown | Select a separate binary sensor that tests an external destination. A WAN port link only describes that port. |
+| WAN rates are blank | Use a rate sensor with a unit such as bit/s or Mbps. A total in GB cannot show current throughput. |
+| A phone stays on one Deco | Set its parent to Automatic. Check that the source tracker updates its Deco MAC when the phone moves. |
+| A device has no line | Check the parent reported by its tracker. Set a manual parent only if you know the route. Cycles are broken automatically. |
+| Web interface is missing | Select the device and enter its verified management URL, including the port. Make sure the browser has a route to the device. |
+| No chart data appears | Allow time for one-minute samples. The dashboard starts collecting after setup and does not import past recorder data. |
+| An alert did not arrive | Enable notifications and mark ordinary clients critical. Check Home Assistant notifications after two minutes. Mobile push is not included. |
+
+## Before reporting an issue
+
+Record your Home Assistant Core version, Nexus Flow release, source integration versions and browser. Include the view name, expected behaviour and exact steps. Only include redacted log lines relevant to `nexus_flow`.
+
+Do not post complete state dumps, tokens, credentials or configuration backups.

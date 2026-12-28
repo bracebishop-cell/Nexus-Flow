@@ -1,0 +1,30 @@
+name: Report a problem
+description: Report a reproducible dashboard or integration problem.
+body:
+  - type: markdown
+    attributes:
+      value: Remove credentials, device names, addresses and private URLs before sharing.
+  - type: input
+    id: versions
+    attributes:
+      label: Home Assistant and Nexus Flow versions
+      placeholder: Core and integration release numbers
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Environment
+      description: Include the source integration versions and browser or companion app.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you do, what did you expect, and what happened?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted log excerpt
+      render: text
