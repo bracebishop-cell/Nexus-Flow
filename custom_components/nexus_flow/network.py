@@ -1,0 +1,334 @@
+"""Normalise Home Assistant records without contacting any network device."""
+
+import math
+import re
+from urllib.parse import urlsplit
+
+SOURCES = {"mikrotik_router", "mikrotik", "tplink_deco", "deco", "tp_link_deco"}
+
+
+def norm(v):
+    return re.sub("[^a-z0-9]", "", str(v).lower())
+
+
+def url_ok(url):
+    try:
+        u = urlsplit(url)
+        return bool(
+            u.scheme in {"http", "https"}
+            and u.hostname
+            and not u.username
+            and not u.password
+            and not u.netloc.endswith(":")
+            and (u.port or u.port is None)
+            and not re.search(r"[\s\\]", url)
+        )
+    except (ValueError, TypeError):
+        return False
+
+
+def first(a, *keys):
+    return next(
+        (
+            str(a[k])[:160]
+            for k in keys
+            if a.get(k) not in (None, "", "unknown", "unavailable", "none", "None")
+        ),
+        "",
+    )
+
+
+def online(state):
+    v = str(state).lower()
+    if v in ("home", "on", "online", "connected", "up", "true", "reachable"):
+        return "Online"
+    if v in (
+        "not_home",
+        "off",
+        "offline",
+        "disconnected",
+        "down",
+        "false",
+        "unreachable",
+    ):
+        return "Offline"
+    return "Unknown"
+
+
+def metric(rec, rate=False):
+    if not rec:
+        return None
+    try:
+        n = float(rec["state"])
+        if not math.isfinite(n) or n < 0:
+            return None
+    except (ValueError, TypeError):
+        return None
+    unit = rec["a"].get("unit_of_measurement", "")
+    if rate:
+        m = re.fullmatch(r"([kKMGT]?)(i?)(B|b|bit|byte|bytes)(?:/s|ps)", unit)
+        if not m:
+            return None
+        n *= (
+            (1024 if m[2] else 1000) ** (" KMGT".index(m[1].upper() or " "))
+            * (8 if m[3] in ("B", "byte", "bytes") else 1)
+            / 1e6
+        )
+        unit = "Mbps"
+    return [round(n, 3), unit]
+
+
+def build(records, cfg):
+    byid = {r["id"]: r for r in records}
+    overrides = cfg.get("devices", {})
+    mappings = cfg.get("map", {})
+    metrics = {}
+    for key in (
+        "download",
+        "upload",
+        "latency",
+        "loss",
+        "cpu",
+        "memory",
+        "temperature",
+        "uptime",
+    ):
+        r = byid.get(mappings.get(key))
+        if r and key == "uptime":
+            metrics[key] = [r["state"], r["a"].get("unit_of_measurement", "")]
+        else:
+            metrics[key] = metric(r, key in ("download", "upload"))
+    metrics["internet"] = online(byid.get(mappings.get("internet"), {}).get("state"))
+    router = byid.get(mappings.get("router"))
+    if not router and not mappings.get("router"):
+        router = next(
+            (
+                r
+                for r in records
+                if r["source"] in ("mikrotik", "mikrotik_router")
+                and r["id"].startswith("binary_sensor.")
+                and any(
+                    x in r["id"]
+                    for x in ("router_status", "router_connected", "router_online")
+                )
+            ),
+            None,
+        )
+    router = router or {}
+    gateway = {
+        "id": "gateway",
+        "name": "MikroTik",
+        "role": "router",
+        "status": online(router.get("state")),
+        "entity": router.get("id", ""),
+        "parent": "",
+        "asset": 0,
+        "url": router.get("url", ""),
+        "ip": first(router.get("a", {}), "ip", "ip_address"),
+        "mac": "",
+        "link": "",
+        "signal": "",
+        "last": router.get("last", ""),
+    }
+    devices = [gateway]
+    seen = {}
+    for r in sorted(
+        records,
+        key=lambda x: (
+            x["id"] not in overrides,
+            "deco" not in x["source"],
+            not x["id"].startswith("device_tracker."),
+            x["id"],
+        ),
+    ):
+        key = r["id"]
+        if key == gateway["entity"]:
+            continue
+        source = r["source"]
+        deco = "deco" in source
+        a = r["a"]
+        auto = source in SOURCES and key.startswith("device_tracker.")
+        node = deco and (
+            any(
+                k in a
+                for k in (
+                    "master",
+                    "is_master",
+                    "is_main",
+                    "bssid_5g",
+                    "signal_level_5g",
+                    "parent_mac",
+                    "deco_model",
+                    "is_deco_node",
+                )
+            )
+            or str(a.get("device_type", "")).lower() == "deco"
+            or a.get("is_deco") is True
+            or "deco" in str(r.get("model", "")).lower()
+            and not any(k in a for k in ("deco_mac", "deco_device", "connection_type"))
+        )
+        if (
+            not auto
+            and not (
+                node
+                and key.startswith("binary_sensor.")
+                and a.get("device_class") == "connectivity"
+            )
+            and key not in overrides
+        ):
+            continue
+        mac = first(a, "mac", "mac_address", "mac-address", "hwaddr") or r.get(
+            "mac", ""
+        )
+        ip = first(a, "ip", "ip_address", "address", "ip-address")
+        ident = norm(mac)
+        if len(ident) == 12 and ident in seen:
+            d = seen[ident]
+            if not d["ip"]:
+                d["ip"] = ip
+            if not d["url"]:
+                d["url"] = r.get("url", "")
+            d["also"] = key
+            continue
+        name = r["name"]
+        if node and any(
+            a.get(k) in (True, "true", "True", "1")
+            for k in ("master", "is_master", "is_main")
+        ):
+            role = "main"
+        elif node:
+            role = "deco"
+        else:
+            role = "client"
+        hint = first(
+            a,
+            "parent_mac",
+            "parent_deco_mac",
+            "parent_deco",
+            "parent_device",
+            "parent",
+            "upstream_mac",
+            "linked_deco_mac",
+            "deco_mac",
+            "deco_device",
+            "deco_name",
+            "deco",
+            "access_point",
+            "ap_mac",
+            "connected_to",
+        )
+        link = first(
+            a,
+            "connection_type",
+            "connect_type",
+            "connection",
+            "band",
+            "interface",
+            "last_interface",
+            "link_type",
+        )
+        link = {
+            "band5": "5 GHz Wi-Fi",
+            "band2_4": "2.4 GHz Wi-Fi",
+            "band6": "6 GHz Wi-Fi",
+            "wired": "Ethernet",
+        }.get(link, link)
+        signal = first(
+            a,
+            "signal_strength",
+            "rssi",
+            "signal",
+            "signal_level",
+            "signal_level_5g",
+            "signal_band5",
+            "signal_band2_4",
+        )
+        rates = [
+            metric({"state": a.get(k), "a": {"unit_of_measurement": "kB/s"}}, True)
+            for k in ("down_kilobytes_per_s", "up_kilobytes_per_s")
+        ]
+        icon = next(
+            (
+                v
+                for k, v in [
+                    ("camera", 8),
+                    ("cam_", 8),
+                    ("tablet", 6),
+                    ("ipad", 6),
+                    ("phone", 3),
+                    ("android", 3),
+                    ("tv box", 5),
+                    ("tv", 4),
+                    ("laptop", 2),
+                    ("macbook", 2),
+                    ("server", 7),
+                    ("nas", 7),
+                ]
+                if k in name.lower()
+            ),
+            5,
+        )
+        d = {
+            "id": key,
+            "name": name,
+            "role": role,
+            "status": online(r["state"]),
+            "entity": key,
+            "parent": "",
+            "hint": hint,
+            "asset": icon,
+            "ip": ip,
+            "mac": mac,
+            "link": link,
+            "signal": signal,
+            "last": r["last"],
+            "url": r.get("url", ""),
+        }
+        d.update(
+            rates=rates,
+            model=first(a, "device_model") or r.get("model", ""),
+            firmware=first(a, "sw_version"),
+            ssid=first(a, "ssid", "interface"),
+        )
+        devices.append(d)
+        if len(ident) == 12:
+            seen[ident] = d
+    for d in devices:
+        opt = overrides.get(d["id"], {})
+        d["name"] = opt.get("name") or d["name"]
+        if d is not gateway:
+            d["role"] = opt.get("role") or d["role"]
+        d["asset"] = opt.get(
+            "asset", 1 if d["role"] in ("main", "deco") else d["asset"]
+        )
+        d["url"] = opt.get("url", d["url"])
+        d["critical"] = opt.get("critical", False)
+        if not url_ok(d["url"]):
+            d["url"] = ""
+    devices = [d for d in devices if d["role"] != "ignore"]
+    network = {d["id"]: d for d in devices if d["role"] in ("router", "main", "deco")}
+    aliases = {}
+    for key, d in network.items():
+        for field in ("entity", "name", "mac", "ip"):
+            if v := norm(d[field]):
+                aliases.setdefault(v, set()).add(key)
+        if d["entity"]:
+            aliases.setdefault(norm(d["entity"].split(".")[-1]), set()).add(key)
+    for d in devices[1:]:
+        p = overrides.get(d["id"], {}).get("parent", "")
+        ids = aliases.get(norm(d["hint"]), set()) - {d["id"]}
+        if not p and len(ids) == 1:
+            p = next(iter(ids))
+        if not p and d["role"] == "main":
+            p = "gateway"
+        d["parent"] = p if p in network and p != d["id"] else ""
+    for d in devices:
+        visited = {d["id"]}
+        p = d["parent"]
+        while p:
+            if p in visited:
+                d["parent"] = ""
+                break
+            visited.add(p)
+            p = network[p]["parent"]
+    return devices, metrics

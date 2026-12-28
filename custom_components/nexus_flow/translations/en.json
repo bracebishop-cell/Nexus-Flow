@@ -1,0 +1,1 @@
+{"title":"Nexus Flow","config":{"step":{"user":{"title":"Nexus Flow","description":"Create the admin network dashboard using existing Home Assistant entities. Open Nexus Flow in the sidebar to review mappings."}},"abort":{"already_configured":"Nexus Flow is already configured."}}}
