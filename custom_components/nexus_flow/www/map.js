@@ -75,6 +75,7 @@ function toggleMotion(on=!moving){
 toggleMotion(moving)
 
 function switchTab(t) {
+    if(t!==tab){clearInterval(replayTimer);replayTimer=null;lens=0}
     tab = t
     navigation()
     if(t!=='Map') fullView(false)
@@ -174,7 +175,7 @@ function showCard(resetForm = false) {
        'Bridge port':h.bridge_port,'Bridge':h.bridge,'VLAN':h.vlan,'ARP':h.arp,'ARP interface':h.arp_interface,
        'DHCP server':h.dhcp_server,'Lease remaining':h.lease,'Lease last seen':h.lease_seen,
        'Wi-Fi interface':h.wifi,'Wi-Fi uptime':h.uptime,'TX quality (%)':n.ccq,
-       'Advertised services':n.services?.join(' · '),'First detected':p.first&&stamp(p.first),'Last online':p.seen&&stamp(p.seen),
+       'Recent protocol hints':n.protocols?.join(' · '),'Advertised services':n.services?.join(' · '),'First detected':p.first&&stamp(p.first),'Last online':p.seen&&stamp(p.seen),
        'Observed online':p.since&&n.status==='Online'?duration(Math.max(0,Date.now()/1000-p.since)):undefined,
        'Previous uplink':p.previous,'Last known uplink':n.status!=='Online'?p.parent:undefined,
        'Today · estimate':p.today&&usage(p.today)})
@@ -248,6 +249,7 @@ function openFilter(){
     const box=$('filters')
     $('statusChoice').innerHTML=choices.map((title,i)=>'<label><input type=radio name=clientMode value="'+i+'" '+(mode===i?'checked':'')+'>'+title+'</label>').join('')
     $('uplinkChoice').innerHTML=options([['','All uplinks'],...db.nodes.filter(n=>n.role!=='client').map(n=>[n.id,n.name]),['unassigned','Unassigned']],parentFilter)
+    $('heat').checked=heat
     $('mediumChoice').value=mediumFilter
     $('query').value=search
     box.showModal()
@@ -266,6 +268,7 @@ function filterText(){
 function applyView(e){
     e.preventDefault()
     const i=Number($('viewForm').elements.clientMode.value)
+    heat=$('heat').checked
     chooseFilter(i,$('uplinkChoice').value,i===4?'':$('query').value,$('mediumChoice').value)
 }
 
@@ -298,7 +301,7 @@ function display() {
     }
     db.healthScore=score
     if (openId) showCard()
-    if (tab !== 'Settings' && tab !== 'Map') other()
+    if (tab !== 'Settings' && tab !== 'Map' && !(tab==='Analytics' && lens>=5)) other()
 }
 
 function jump(j) {
@@ -452,12 +455,12 @@ function chart(samples,index,key){
     }
     return html+'<svg width="100%" height="94" viewBox="0 0 400 96" preserveAspectRatio="none" role="img" aria-label="'+label+' over '+hours+' hours"><path d="M0 8H400M0 50H400M0 92H400" stroke="#264058" stroke-dasharray="3 4"/><path d="'+path+'" fill="none" stroke="'+color+'" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><div class=between><small>'+hours+'h ago</small><small>Now</small></div><div class=summaryLine>Average '+Number(mean.toFixed(3))+' · Peak '+peak+' '+esc(unit)+'</div></section>'
 }
-function analytics(){
+function classicCharts(){
     const ss=db.samples.filter(s=>s[0]>=Date.now()/1000-hours*3600)
     const known=ss.filter(s=>s[1]!=='Unknown')
     const availability=known.length?(known.filter(s=>s[1]==='Online').length*100/known.length).toFixed(1)+'%':'—'
-    return heading('Analytics',ss.length+' minute samples','<div class=pills>'+[1,6,24].map(h=>'<button class="'+(h===hours?'active':'')+'" onclick="hours='+h+';other()">'+h+'h</button>').join('')+'</div>')+
-      '<div class=tiles>'+tile('Health now',db.healthScore==null?'—':db.healthScore+'%')+tile('Internet availability',availability)+'</div><div class=cards>'+keys.slice(2,6).map((k,i)=>chart(ss,i,k)).join('')+'</div><details><summary>How these readings work</summary><p>Health uses known infrastructure and critical device states, internet status, latency up to 100 ms and loss up to 2%. Availability excludes unknown internet samples. Gaps indicate missing data.</p></details>'
+    return heading('Recent readings',ss.length+' minute samples','<div class=pills>'+[1,6,24].map(h=>'<button class="'+(h===hours?'active':'')+'" onclick="hours='+h+';other()">'+h+'h</button>').join('')+'</div>')+
+      '<div class=tiles>'+tile('Availability checks',db.healthScore==null?'—':db.healthScore+'%')+tile('Internet availability',availability)+'</div><div class=cards>'+keys.slice(2,6).map((k,i)=>chart(ss,i,k)).join('')+'</div><details><summary>How these readings work</summary><p>Health uses known infrastructure and critical device states, internet status, latency up to 100 ms and loss up to 2%. Availability excludes unknown internet samples. Gaps indicate missing data.</p></details>'
 }
 function routerView(){
     const m=db.metrics
@@ -476,9 +479,9 @@ function timeline(){
     return html+(events.length?'':'<p>No events in this view yet.</p>')
 }
 function other(){
-    const opened=$('extra').querySelector('details[open]')!=null
+    const opened=[...$('extra').querySelectorAll('details')].filter(el=>el.open).map(el=>el.querySelector('summary')?.textContent)
     $('extra').innerHTML=tab==='Devices'||tab==='Mesh'?inventory(tab==='Mesh'):tab==='Links'?linkPage():tab==='Router'?routerView():tab==='Analytics'?analytics():timeline()
-    if(opened&&$('extra').querySelector('details'))$('extra').querySelector('details').open=true
+    for(const el of $('extra').querySelectorAll('details'))if(opened.includes(el.querySelector('summary')?.textContent))el.open=true
 }
 function options(list, v) {
     return list.map(([id, label]) => '<option value="' + esc(id) + '" ' + (v === id ? 'selected' : '') + '>' + esc(label) + '</option>').join('')
@@ -997,6 +1000,8 @@ function frame(now) {
     ctx.lineJoin = 'round'
         for (let j = -480; j <= 480; j += 40)
             for (let t of [0, 1]) path([-480, 480].map(q => proj(t ? [j, -42, q] : [q, -42, j])), null, '#49739738', .7)
+    const impacted=new Set(Object.values(db.metrics.intel.faults).flat())
+    const dim=i=>route.length&&!route.includes(i)&&!db.metrics.intel.deps[openId]?.includes(nodes[i].id)
     let off = i => nodes[i].status === 'Offline';
     edges = []
     parents().forEach((u, i) => {
@@ -1007,12 +1012,17 @@ function frame(now) {
         edges.push({i,Q})
         let focus = route.includes(i),
             col = off(i)||off(u)||nodes[i].health?.grade==='Down' ? red : nodes[i].health?.grade==='Warning' ? '#ffad68' : focus ? '#ffe59a' : nodes[i].inferred ? '#baabff' : nodes[i].medium==='Wi-Fi'?'#87bcff':nodes[i].medium==='Ethernet'?aqua:'#8ba2b8'
+        let load=nodes[i].flow?.load
+        if(i===0&&db.metrics.intel.load!=null)load=db.metrics.intel.load
+        if(heat&&!focus&&!off(i)&&!off(u)&&!['Warning','Down'].includes(nodes[i].health?.grade))col=load==null?'#8294ab':load>=95?'#ff746a':load>=80?'#ffad68':load>=50?'#ffdc76':'#57e4ca'
+        if(impacted.has(nodes[i].id)&&!focus&&!off(i))col='#ffad68'
+        ctx.globalAlpha=dim(i)?.21:1
         path(Q, null, '#081421', focus ? 7 : 5);
         if (i===0) ctx.setLineDash([]);
         else if (nodes[i].inferred) ctx.setLineDash([4, 5]);
         else if (nodes[i].medium==='Wi-Fi') ctx.setLineDash([8, 5]);
         else if (nodes[i].medium!=='Ethernet') ctx.setLineDash([2, 5]);
-        path(Q, null, col, focus ? 3 : hot ? 2.4 : 1.8);
+        path(Q, null, col, focus ? 3 : heat&&load!=null ? 1.5+Math.min(5,load/20) : hot ? 2.4 : 1.8);
         ctx.setLineDash([])
         if ((i!==0 && nodes[i].status !== 'Online') || off(i) || off(u)) return
         for (let j = 0; j < 2; j++) {
@@ -1028,8 +1038,9 @@ function frame(now) {
             }
         }
     })
+    ctx.globalAlpha=1
     hits = [];
-    P.map((o, i) => [o, i]).sort(([a], [b]) => proj(a)[2] - proj(b)[2]).forEach(([o, i]) => renderNode(o, i, off(i)))
+    P.map((o, i) => [o, i]).sort(([a], [b]) => proj(a)[2] - proj(b)[2]).forEach(([o, i]) => {ctx.save();ctx.globalAlpha=dim(i)?.24:1;renderNode(o,i,off(i));ctx.restore()})
     let used = [];
     ctx.font = '600 ' + (W < 610 ? 10 : W < 920 ? 12 : 14) + 'px system-ui';
     ctx.textAlign = 'center'
@@ -1059,6 +1070,7 @@ function frame(now) {
             [X, Y + 10],
             [x, y]
         ], null, '#b5ccde55', 1)
+        ctx.globalAlpha=dim(i)?.34:1
         h.label = [x, y, w];
         used.push(h.label);
         ctx.fillStyle = '#081423fa';
@@ -1070,6 +1082,7 @@ function frame(now) {
         dot([x - w / 2 + 9, y], 3, off(i) ? red : nodes[i].status === 'Online' ? aqua : '#a6b2c3');
         ctx.fillStyle = off(i) ? '#ffb5ac' : '#edf6ff';
         ctx.fillText(shortName, x + 5, y + 4,w-18)
+        ctx.globalAlpha=1
     }
     requestAnimationFrame(frame)
 }

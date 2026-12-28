@@ -21,6 +21,10 @@
 
 *Skyline view with simulated devices and readings. The dashboard runs locally inside Home Assistant.*
 
+## [Network intelligence](docs/analytics.md)
+
+**Analytics → Now** explains the health score and highlights likely causes of network trouble. Check ISP trends, client traffic, mesh links and service health. Replay a roaming event or place devices on a floor plan. Start in **Analytics → Sources** to configure WAN speeds and optional sensors. A separate opt-in NetFlow v5 receiver adds local and external traffic estimates.
+
 ## [Device profiles and link health](docs/device-intelligence.md)
 
 Open **More → Links** to find weak Wi-Fi, port errors, drops and link changes. Tap a client for its identity, roaming history and estimated daily usage. Filter by Wi-Fi, Ethernet or link issues while keeping network equipment visible.
@@ -60,7 +64,7 @@ For manual installation, extract the [latest release source ZIP](https://github.
 | More → Mesh | Check Deco status, parent nodes and the connection information each tracker reports. |
 | More → Links | Inspect individual links and MikroTik interface counters. |
 | More → Router | Compare WAN rates, CPU, memory, temperature and uptime. |
-| Analytics | Review 24 hours of one-minute samples and see how many health checks have data. |
+| Analytics | Inspect health, ISP reports, traffic, mesh, services, replay and floor plans. |
 | More → Events | Review the latest 150 device discoveries, status transitions and uplink changes. |
 | Settings | Save shared mappings, icons, device names, management URLs and alert preferences. |
 

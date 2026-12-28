@@ -21,14 +21,19 @@
           "host": "Router host or IP",
           "port": "API-SSL port",
           "username": "Username",
-          "password": "Password"
+          "password": "Password",
+          "collect": "Receive NetFlow v5 on UDP 2055 (trusted LAN only)",
+          "bind": "Home Assistant LAN IPv4",
+          "exporter": "MikroTik exporter IPv4",
+          "networks": "Local IPv4 networks in CIDR notation"
         }
       }
     },
     "error": {
       "required": "Enter the router host, username and password.",
       "certificate": "The certificate is untrusted or does not match the host.",
-      "cannot_connect": "Check the API-SSL endpoint, read permissions and login."
+      "cannot_connect": "Check the API-SSL endpoint, read permissions and login.",
+      "networks": "Enter private IPv4 addresses and comma-separated LAN CIDRs covering both addresses."
     }
   }
 }

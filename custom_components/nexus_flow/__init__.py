@@ -1,5 +1,7 @@
 """Nexus Flow admin dashboard."""
 
+import asyncio
+from . import insights, flows
 import aiooui
 from homeassistant.util import dt as dt_util
 from . import router, discovery, profiles
@@ -58,6 +60,23 @@ SETTINGS = vol.Schema(
         vol.Optional("map"): {vol.In(KEYS): str},
         vol.Optional("devices"): {str: DEVICE},
         vol.Optional("alerts"): bool,
+        vol.Optional("intel"): {
+            vol.Optional("new"): bool,
+            **{
+                vol.Optional(k): vol.All(
+                    vol.Coerce(float), vol.Range(min=0.01, max=1000000)
+                )
+                for k in ("download", "upload")
+            },
+            **{
+                vol.Optional(k): vol.All([str], vol.Length(max=32))
+                for k in ("VPN", "Power", "Camera")
+            },
+            vol.Optional("streams"): {str: str},
+            vol.Optional("radio"): {
+                str: {vol.In(["channel", "channel_utilization"]): str}
+            },
+        },
         vol.Optional("reviews"): {str: vol.In(["same", "different"])},
         vol.Optional("isp_name"): vol.All(str, vol.Length(max=64)),
         vol.Optional("wan_ip"): vol.All(str, vol.Length(max=64)),
@@ -120,6 +139,8 @@ class Monitor:
         self.router_state = "Disabled"
         self.polling = False
         self.services = {}
+        self.collector = None
+        self.insight = {}
         self.registry = {}
         self.last_discovery = 0
 
@@ -191,10 +212,52 @@ class Monitor:
                 if mac in book and n["id"] in cfg.get("devices", {}):
                     book[mac]["entity"] = n["id"]
         metrics["direct"] = {"status": self.router_state, "tables": list(self.tables)}
+        if commit:
+            self.insight = insights.observe(
+                self.data, nodes, metrics, rows, now, dt_util.now()
+            )
+            self.radios = {n["id"]: n["radio"] for n in nodes}
+            if self.insight["new"] and cfg.get("intel", {}).get("new"):
+                persistent_notification.async_create(
+                    self.hass,
+                    ", ".join(self.insight["new"][:20]),
+                    title="New network clients",
+                    notification_id="nexus_flow_new",
+                )
+        for n in nodes:
+            n["radio"] = self.radios.get(n["id"], [None, None, None])
+        metrics["intel"] = self.insight
+        metrics["exports"] = (
+            self.collector.report()
+            if self.collector
+            else {"state": "Disabled", "totals": {}}
+        )
+        hints = metrics["exports"].get("hints", {})
+        if hints:
+            from collections import Counter
+
+            counts = Counter(n["ip"] for n in nodes if n["status"] == "Online")
+            for n in nodes:
+                if (
+                    n["role"] != "client"
+                    or n["status"] != "Online"
+                    or counts[n["ip"]] != 1
+                ):
+                    continue
+                labels = hints.get(n["ip"], [])
+                n["protocols"] = labels
+                if n.get("kind") == "Unclassified":
+                    for label, kind, icon in [
+                        ("RTSP video", "Video endpoint", 8),
+                        ("MQTT", "Smart home endpoint", 11),
+                    ]:
+                        if label in labels:
+                            n.update(kind=kind, asset=icon, confidence="Port hint only")
+                            break
         result = {
             "nodes": nodes,
             "metrics": metrics,
-            **{k: v for k, v in self.data.items() if k != "profiles"},
+            **{k: v for k, v in self.data.items() if k not in ("profiles", "memory")},
         }
         if catalog:
             result["catalog"] = [
@@ -318,6 +381,7 @@ class Monitor:
     {
         vol.Required("type"): "nexus_flow/read",
         vol.Optional("catalog", default=False): bool,
+        vol.Optional("history", default=False): bool,
     }
 )
 @websocket_api.require_admin
@@ -325,6 +389,9 @@ class Monitor:
 def read(hass, connection, msg):
     if not (app := hass.data.get(DOMAIN)):
         connection.send_error(msg["id"], "unavailable", "Integration not loaded")
+        return
+    if msg["history"]:
+        connection.send_result(msg["id"], app.data.get("memory", {}).get("frames", []))
         return
     result = app.capture(msg["catalog"])
     app.links.attach(result["nodes"], int(time()))
@@ -401,9 +468,22 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=060",
+        module_url=BASE + "/panel.js?v=070",
         require_admin=True,
     )
+    if entry.options.get("collect"):
+        opts = entry.options
+        app.collector = flows.Collector(
+            opts["exporter"],
+            flows.settings(opts["bind"], opts["exporter"], opts["networks"]),
+        )
+        try:
+            transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(
+                lambda: app.collector, local_addr=(opts["bind"], 2055)
+            )
+            entry.async_on_unload(transport.close)
+        except OSError:
+            app.collector.state = "Cannot bind UDP 2055"
     if entry.options.get("enabled"):
         app.router_state = "Connecting"
         entry.async_create_background_task(hass, app.poll(), "Nexus Flow read")
@@ -425,5 +505,6 @@ async def async_unload_entry(hass, entry):
 
 
 async def async_remove_entry(hass, entry):
+    persistent_notification.async_dismiss(hass, "nexus_flow_new")
     await Store(hass, 1, DOMAIN).async_remove()
     persistent_notification.async_dismiss(hass, DOMAIN)

@@ -65,7 +65,17 @@ body.big .stats{display:none}body.big #scene{height:calc(100dvh - 16px);min-heig
 .unit{grid-template-columns:36px minmax(0,1fr) auto;gap:9px;padding:13px}.glyph{width:35px;height:35px}.state{grid-area:1/3}.routeLine,.pair{grid-column:1/-1}.pair span{display:inline;margin-left:10px}.pair{border-top:1px solid #24354a;padding-top:9px}.inventory{gap:8px}
 #extra h2{font-size:20px}#extra input:not([type=checkbox]),#extra select{font-size:16px}.fields{grid-template-columns:minmax(0,1fr)}.fields label{min-width:0}.pills button{padding:7px 10px}
 }
-.healthUnit{display:block}.healthUnit>small{display:block;margin:6px 0}.quality,.medium{display:inline-flex;gap:4px;align-items:center;font-size:12px}.medium{margin-right:7px}.radio{color:#87bcff}.cable,.OK{color:#63efc6}.Down,.Offline{color:#ff9090}.Warning{color:#ffb55e}.Unknown{color:#a2b5c9}.linkHealth{background:#081729;border:1px solid #25405a;border-radius:12px;padding:12px;margin:10px 0}.linkHealth small{display:block;margin-top:7px;line-height:1.6}.linkHealth svg{vertical-align:middle}.medium svg{width:16px;height:16px}#profileDetails p{margin:12px 0}</style>
+.healthUnit{display:block}.healthUnit>small{display:block;margin:6px 0}.quality,.medium{display:inline-flex;gap:4px;align-items:center;font-size:12px}.medium{margin-right:7px}.radio{color:#87bcff}.cable,.OK{color:#63efc6}.Down,.Offline{color:#ff9090}.Warning{color:#ffb55e}.Unknown{color:#a2b5c9}.linkHealth{background:#081729;border:1px solid #25405a;border-radius:12px;padding:12px;margin:10px 0}.linkHealth small{display:block;margin-top:7px;line-height:1.6}.linkHealth svg{vertical-align:middle}.medium svg{width:16px;height:16px}#profileDetails p{margin:12px 0}.lens{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px}.lens button{font-size:14px;padding:9px 12px}
+.pulse,.intelCard,.rank,.trace{background:#0d1b2b;border:1px solid #263a50;border-radius:16px;padding:16px;overflow-wrap:anywhere;text-align:left}
+.pulse{display:flex;align-items:center;gap:20px;background:linear-gradient(120deg,#103338,#101d30 80%);margin-bottom:12px}
+.dial{flex:none;display:grid;place-items:center;background:conic-gradient(#54eaca var(--score),#264656 0);border-radius:50%;width:92px;height:92px}
+.dial strong{display:grid;place-items:center;width:78px;height:78px;background:#122732;border-radius:50%;font-size:28px}
+.intelCard{display:block;width:100%;min-width:0;white-space:normal;color:inherit;box-sizing:border-box}.intelCard small,.rank small,.trace small{display:block;margin-top:6px;line-height:1.45;color:#adc1d8}
+.intelCard b,.moved strong{color:#68e3ca}.risk{border-left:3px solid #ffae67}.risk b{color:#ffae67}
+.trace,.rank{display:block;width:100%;margin:8px 0;box-sizing:border-box}.track{height:5px;border-radius:6px;background:#21354b;margin:10px 0}.track div{height:100%;background:linear-gradient(90deg,#74acff,#50ebce);border-radius:6px}
+#blueprint{position:relative;margin:15px 0;overflow:hidden;border-radius:16px}#blueprint img{display:block;width:100%}#blueprint button{position:absolute;transform:translate(-50%,-50%);border:2px solid #5deaca;padding:5px;font-size:12px;max-width:140px;overflow:hidden;text-overflow:ellipsis}
+#sourceIntel label{margin:14px 0;display:block}#sourceIntel input:not([type=checkbox]),#extra select{width:100%;min-width:0;box-sizing:border-box}
+</style>
 <main><header><div class=group><button id=menu aria-label="Home Assistant menu">☰</button><div id=mark></div><h1>Nexus <span>Flow</span></h1></div><span class=badge><span id=notice>Connecting…</span></span></header>
 <nav id=tabs aria-label="Network navigation"></nav>
 <section hidden id=extra></section><section id=overview><article>
@@ -79,8 +89,8 @@ body.big .stats{display:none}body.big #scene{height:calc(100dvh - 16px);min-heig
 <p>Network equipment stays on the map. Active clients are sending or receiving data.</p>
 <fieldset id=statusChoice onchange="previewFilter()"></fieldset>
 <label>Connection<select id=mediumChoice><option value="">All connections</option><option>Wi-Fi</option><option>Ethernet</option><option>Unknown</option><option>Link issues</option></select></label>
-<label>Connected to<select id=uplinkChoice></select></label>
+<label><input type=checkbox id=heat> Traffic heatmap · amber at 80% load</label><label>Connected to<select id=uplinkChoice></select></label>
 <label>Find a device<input type=search id=query placeholder="Name, IP or MAC address"></label>
 <div class=between><button type=button onclick="chooseFilter(0)">Clear filters</button><button class=accent>Apply filters</button></div>
 </form></dialog>
-<script src="map.js?v=060"></script></html>
+<script src="insights.js?v=070"></script><script src="map.js?v=070"></script></html>

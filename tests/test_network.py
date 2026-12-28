@@ -563,3 +563,138 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(a["profile"]["since"], 250)
         self.assertTrue(any("Moved" in x for _, x in a["profile"]["history"]))
         self.assertEqual(classify("Office._ipp._tcp")[0], "Printer")
+
+
+class InsightsTests(unittest.TestCase):
+    def setUp(self):
+        from nf_test.insights import observe
+
+        self.observe = observe
+        self.data = {"cfg": {"intel": {"download": 100, "upload": 20}}}
+        self.rows = [
+            row("office", "02:00:00:00:00:03", master=True, device_type="deco"),
+            row(
+                "phone",
+                "02:00:00:00:00:04",
+                connection_type="band5",
+                deco_mac="02:00:00:00:00:03",
+            ),
+        ]
+        self.nodes, self.metrics = build(self.rows, {})
+        self.nodes[0]["status"] = "Online"
+        self.metrics.update(
+            internet="Online",
+            download=[2, "Mbps"],
+            upload=[1, "Mbps"],
+            latency=[10, "ms"],
+        )
+        for n in self.nodes:
+            n["medium"] = "Wi-Fi"
+        self.client = next(n for n in self.nodes if n["role"] == "client")
+        self.base = next(n for n in self.nodes if n["role"] == "main")
+        self.client["flow"]["rates"] = [[1, "Mbps"], [0, "Mbps"]]
+
+    def sample(self, i):
+        from datetime import datetime, timedelta
+
+        Health().assess(
+            self.nodes, self.metrics, {}, self.rows, {}, 1000 + i * 60, True
+        )
+        return self.observe(
+            self.data,
+            self.nodes,
+            self.metrics,
+            self.rows,
+            1000 + i * 60,
+            datetime(2026, 1, 1) + timedelta(minutes=i),
+        )
+
+    def test_baseline(self):
+        for i in range(30):
+            self.client["signal"] = -50
+            self.sample(i)
+        self.client["flow"]["rates"][1] = [9, "Mbps"]
+        self.assertIn("Unusual upload", str(self.sample(30)["findings"]))
+        self.client["signal"] = -82
+        self.base["signal"] = -83
+        for i in range(31, 36):
+            r = self.sample(i)
+        for phrase in [
+            "Signal deteriorating",
+            "Possible sticky client",
+            "Weak mesh backhaul",
+        ]:
+            self.assertIn(phrase, str(r["findings"]))
+        self.assertNotIn("Possible sticky client", str(self.sample(50)["findings"]))
+
+    def test_isp(self):
+        for i in range(5):
+            self.sample(i)
+        self.metrics.update(download=[90, "Mbps"], latency=[85, "ms"])
+        for i in range(5, 10):
+            r = self.sample(i)
+        self.assertIn("Possible bufferbloat", str(r["findings"]))
+        self.metrics.update(internet="Offline")
+        self.sample(10)
+        self.metrics.update(internet="Online")
+        r = self.sample(11)
+        self.assertEqual(r["outages"][0]["end"] - r["outages"][0]["start"], 60)
+        self.assertEqual(r["days"]["2026-01-01"]["down"], 1)
+        self.sample(31 * 1440)
+        self.assertEqual(len(self.data["memory"]["days"]), 1)
+
+    def test_monitor(self):
+        self.client["status"] = "Offline"
+        self.assertFalse(self.sample(0)["new"])
+        self.client["status"] = "Online"
+        self.base["status"] = "Offline"
+        self.data["cfg"]["intel"].update(
+            streams={self.client["id"]: "sensor.fps"}, Power=["binary_sensor.grid"]
+        )
+        self.rows.append(
+            dict(
+                id="sensor.fps",
+                source="frigate",
+                state="0",
+                name="Camera",
+                a={"unit_of_measurement": "fps"},
+            )
+        )
+        r = self.sample(1)
+        self.assertIn(self.client["id"], r["faults"][self.base["id"]])
+        self.assertIn("check stream", str(r["findings"]))
+        self.assertTrue(r["new"])
+        self.assertFalse(self.sample(2)["new"])
+        self.assertEqual(len(self.data["memory"]["frames"]), 2)
+
+    def test_udp(self):
+        from nf_test.flows import Collector, settings
+        from struct import pack_into
+        import json
+
+        with self.assertRaises(ValueError):
+            settings("0.0.0.0", "10.0.0.1", "0.0.0.0/0")
+        c = Collector("10.0.0.1", settings("10.0.0.3", "10.0.0.1", "10.0.0.0/24"))
+        packet = bytearray(120)
+        pack_into("!HH", packet, 0, 5, 2)
+        for i, target in enumerate([0x0A000003, 0xC0000203]):
+            pack_into(
+                "!II12xI8xHH2xB",
+                packet,
+                24 + i * 48,
+                0x0A000002,
+                target,
+                1000,
+                554,
+                46000,
+                6,
+            )
+        c.datagram_received(bytes(packet), ("10.0.0.9", 999))
+        c.datagram_received(bytes(packet[:-1]), ("10.0.0.1", 999))
+        self.assertFalse(c.report()["totals"])
+        for _ in range(2):
+            c.datagram_received(bytes(packet), ("10.0.0.1", 999))
+        self.assertEqual(c.report()["totals"]["External"], 1000)
+        self.assertEqual(c.report()["totals"]["LAN"], 1000)
+        self.assertEqual(c.report()["hints"]["10.0.0.2"], ["RTSP video"])
+        self.assertNotIn("192.0.2.3", json.dumps(c.report()))

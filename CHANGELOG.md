@@ -1,5 +1,9 @@
 # Release notes
 
+## [0.7.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.7.0)
+
+Add [network intelligence](docs/analytics.md), health explanations, historical replay, heatmaps, service monitoring, a floor plan and optional local NetFlow v5 analytics.
+
 ## [0.6.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.6.0)
 
 Add device profiles, connection filters, Wi-Fi and Ethernet icons, individual link health, interface diagnostics and optional read-only RouterOS enrichment. See the [guide](docs/device-intelligence.md).

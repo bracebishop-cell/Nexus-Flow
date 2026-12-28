@@ -33,9 +33,31 @@ class RouterOptions(config_entries.OptionsFlowWithReload):
 
         errors = {}
         if user_input is not None:
-            if not user_input.get("enabled"):
-                return self.async_create_entry(title="", data={})
-            if not all(user_input.get(k) for k in ("host", "username", "password")):
+            from .flows import settings
+
+            if user_input.get("collect"):
+                try:
+                    settings(
+                        user_input["bind"],
+                        user_input["exporter"],
+                        user_input["networks"],
+                    )
+                except (KeyError, ValueError):
+                    errors["base"] = "networks"
+            if errors:
+                pass
+            elif not user_input.get("enabled"):
+                return self.async_create_entry(
+                    title="",
+                    data={
+                        k: v
+                        for k, v in user_input.items()
+                        if k in ("collect", "bind", "exporter", "networks")
+                    }
+                    if user_input.get("collect")
+                    else {},
+                )
+            elif not all(user_input.get(k) for k in ("host", "username", "password")):
                 errors["base"] = "required"
             else:
                 try:
@@ -58,6 +80,11 @@ class RouterOptions(config_entries.OptionsFlowWithReload):
                         vol.Coerce(int), vol.Range(min=1, max=65535)
                     ),
                     vol.Optional("username", default=prev.get("username", "")): str,
+                    vol.Optional("collect", default=prev.get("collect", False)): bool,
+                    **{
+                        vol.Optional(k, default=prev.get(k, "")): str
+                        for k in ("bind", "exporter", "networks")
+                    },
                     vol.Optional("password"): TextSelector(
                         TextSelectorConfig(type=TextSelectorType.PASSWORD)
                     ),
