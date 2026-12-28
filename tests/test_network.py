@@ -612,7 +612,7 @@ class DeviceTests(unittest.TestCase):
             return []
 
         tables = read_tables(api, ValueError)
-        self.assertEqual(len(tables), 5)
+        self.assertEqual(len(tables), 6)
         hosts = normalize(tables)
         self.assertEqual(len(hosts), 1)
         self.assertEqual(hosts["00155d000001"]["bridge_port"], "ether2")
@@ -1163,3 +1163,195 @@ class TestOperations(unittest.TestCase):
         nodes,_ = build([],cfg,now=5000)
         profiles.identify(nodes, [], {}, {}, {}, lambda m: None, cfg, {}, "2026-12-28", 5000, True)
         self.assertEqual(nodes[1]["asset"],31)
+
+
+class TestIntelligence(unittest.TestCase):
+    def test_neighbor(self):
+        mac = "00:15:5D:00:00:33"
+        tables = {
+            "neighbors": [
+                {
+                    "mac-address": mac,
+                    "interface": "ether2,bridge",
+                    "board": "CRS326",
+                    "identity": "Office",
+                    "discovered-by": "lldp",
+                }
+            ],
+            "ports": [{"name": "ether2", "type": "ether"}],
+        }
+        hosts = normalize(tables)
+        rows = []
+        append_hosts(rows, hosts)
+        nodes, _ = build(rows, {}, hosts, 2000, tables)
+        n = nodes[-1]
+        self.assertEqual(
+            (n["role"], n["parent"], n["neighbor_port"]),
+            ("switch", "gateway", "ether2"),
+        )
+        cfg = {"devices": {n["id"]: {"parent": "none", "role": "client"}}}
+        fixed = build(rows, cfg, hosts, 2000, tables)[0][-1]
+        self.assertEqual((fixed["role"], fixed["parent"]), ("client", ""))
+        tables["neighbors"] *= 2
+        self.assertNotIn("neighbor_port", build(rows, {}, hosts, 2000, tables)[0][-1])
+
+    def test_remote_addresses_stay_private(self):
+        from nf_test.flows import Collector, settings
+        from struct import pack_into
+        import json
+
+        c = Collector("10.0.0.1", settings("10.0.0.3", "10.0.0.1", "10.0.0.0/24"))
+        data = bytearray(168)
+        pack_into("!HH", data, 0, 5, 3)
+        for i, (a, b) in enumerate(
+            [
+                (0x0A000002, 0x08080808),
+                (0x08080808, 0x0A000002),
+                (0x0A000002, 0x0A000003),
+            ]
+        ):
+            pack_into("!II12xI8xHH2xB", data, 24 + i * 48, a, b, 200, 12345, 443, 17)
+        c.datagram_received(bytes(data), ("10.0.0.1", 99))
+        self.assertEqual(c.lookups(), {"8.8.8.8"})
+        c.locations = {"8.8.8.8": ("US", 40, -100)}
+        report = c.report()
+        self.assertNotIn("8.8.8.8", json.dumps(report))
+        self.assertEqual(report["places"], [["US", 40, -100, 200]])
+        self.assertIn(["10.0.0.2", "10.0.0.3", "Possible QUIC", 200], report["pairs"])
+        self.assertIn(["@US", "10.0.0.2", "Possible QUIC", 200], report["pairs"])
+
+    def setUp(self):
+        from nf_test.intelligence import analyze
+
+        self.analyze = analyze
+        self.n = dict(
+            id="cam",
+            role="client",
+            name="Yard",
+            asset=8,
+            status="Online",
+            medium="Wi-Fi",
+            radio=[1, None, -54],
+            ip="10.0.0.2",
+            parent="roof",
+        )
+        self.m = dict(
+            operations={},
+            intel={"days": {"d": {"up": 99, "down": 1}}},
+            exports={
+                "pairs": [["10.0.0.2", "@External", "DNS", 200]],
+                "state": "Receiving",
+            },
+        )
+        self.mem = {}
+
+    def observe(self, t, cfg=None, checks=None):
+        self.analyze([self.n], self.m, cfg or {}, self.mem, t, True, checks or [])
+        return self.m["analysis"]
+
+    def test_iot(self):
+        for i in range(12):
+            self.assertFalse(self.observe(i * 300)["alerts"])
+        self.m["exports"]["pairs"] = [["10.0.0.2", "@External", "Web", 6000000]]
+        self.assertEqual(len(self.observe(3600)["alerts"]), 2)
+        self.m["exports"]["partial"] = True
+        self.assertFalse(self.observe(3601)["alerts"])
+
+    def test_roam(self):
+        self.observe(2000)
+        self.n["parent"] = "hall"
+        self.observe(2050)
+        self.n.update(parent="roof", inferred=True)
+        self.observe(2100)
+        self.assertEqual(self.n["roams"], [[2050, "roof", "hall", -54]])
+
+    def test_checks_and_capacity(self):
+        self.m["upload"] = [9, "Mbps"]
+        report = self.observe(1000, {"intel": {"upload": 10}}, [["a", None], ["b", 4]])
+        self.assertEqual(report["sla"][0][1], 99)
+        self.assertEqual(report["reach"], "Partial")
+        self.assertEqual(report["saturation"], [["upload", 90, [["cam", 200]]]])
+
+    def test_manual_model(self):
+        self.n.update(hostname="laptop", confidence="Manual", kind="Camera")
+        self.observe(1000)
+        self.assertEqual(self.n["asset"], 8)
+        self.assertTrue(self.n["fingerprint"])
+
+    def test_no_roam_across_disconnect(self):
+        self.observe(2000)
+        self.n["status"] = "Offline"
+        self.observe(2015)
+        self.n.update(status="Online", parent="lounge")
+        self.observe(2030)
+        self.assertFalse(self.n["roams"])
+
+    def test_watchdog(self):
+        from nf_test.intelligence import watchdog
+        import asyncio
+        from unittest.mock import patch, Mock
+
+        async def connect(ip, port):
+            self.assertEqual(port, 443)
+            if ip == "1.1.1.1":
+                raise OSError()
+            return None, Mock()
+
+        with patch("asyncio.open_connection", connect):
+            rows = asyncio.run(watchdog())
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(sum(t is None for _, t in rows), 1)
+
+    def test_shared_lldp(self):
+        from nf_test.intelligence import topology
+
+        mac = "00:15:5D:00:00:33"
+        self.n.update(mac=mac, parent="")
+        tables = {
+            "neighbors": [
+                {"interface": "ether1", "mac-address": v, "discovered-by": "lldp"}
+                for v in [mac, "00:15:5D:00:00:44"]
+            ],
+            "ports": [{"name": "ether1", "type": "ether"}],
+        }
+        topology([{}, self.n], tables, {}, {})
+        self.assertNotIn("neighbor_port", self.n)
+
+    def test_geo(self):
+        from nf_test.intelligence import locate
+        from unittest.mock import MagicMock, patch
+
+        db = MagicMock()
+        reader = db.open_database.return_value.__enter__.return_value
+        reader.get.return_value = {
+            "country": {"iso_code": "ZA"},
+            "location": {"latitude": -28.772, "longitude": 31.9},
+        }
+        with patch.dict(
+            sys.modules,
+            {
+                "maxminddb": db,
+                "maxminddb.errors": types.SimpleNamespace(
+                    InvalidDatabaseError=ValueError
+                ),
+            },
+        ):
+            self.assertEqual(
+                locate(Path(__file__), {"8.8.8.8"})[0]["8.8.8.8"], ("ZA", -28.8, 31.9)
+            )
+
+    def test_plan_measurements(self):
+        opts = {"intel": {"download": 100, "speed_entity": "sensor.speed_download"}}
+        row = {
+            "entry": "s",
+            "source": "speedtestdotnet",
+            "id": "sensor.speed_download",
+            "a": {"unit_of_measurement": "Mbps"},
+            "reported": 1000,
+            "state": "82",
+        }
+        for _ in range(2):
+            self.analyze([self.n], self.m, opts, self.mem, 1050, True, [], [row])
+        self.assertEqual(
+            self.m["analysis"]["sla"][-1], ["Download", 82, 100, "Mbps", 1]
+        )

@@ -27,7 +27,7 @@ function nowView(){
     const findings=d.findings.map(([id,title,note])=>insightCard(db.nodes.find(n=>n.id===id)?.name||'Network',title+' · '+note,id,'↗','risk')).join('')
     const checks=d.checks.map(([k,s,w])=>'<div class=sensor>'+esc(k)+'<small>'+s*w+' / '+w+'</small></div>').join('')
     const impact=Object.entries(d.faults).filter(([,ids])=>ids.length).map(([id,ids])=>insightCard(db.nodes.find(n=>n.id===id)?.name,joinNames(ids),id,ids.length+' downstream','risk')).join('')
-    return '<section class=pulse><div class=dial style="--score:'+(d.score||0)+'%"><strong>'+(d.score??'—')+'</strong></div><div><h2>Network health</h2><small>'+d.checks.length+' weighted checks · '+d.findings.length+' findings</small></div></section>'+
+    return networkWarnings()+'<section class=pulse><div class=dial style="--score:'+(d.score||0)+'%"><strong>'+(d.score??'—')+'</strong></div><div><h2>Network health</h2><small>'+d.checks.length+' weighted checks · '+d.findings.length+' findings</small></div></section>'+
     '<details><summary>Score breakdown</summary>'+checks+'<p>Traffic patterns need 30 samples per hourly time slot. Unknown checks are excluded. Warnings earn half credit on monitored equipment.</p></details>'+
     incidentView()+(impact?'<h3>Possible downstream impact</h3>'+groupCards(impact):'')+
     (findings?'<h3>Diagnostics</h3>'+groupCards(findings):'')+classicCharts()
@@ -38,7 +38,7 @@ function ispView(printing=false){
     const sum=k=>days.reduce((s,[,day])=>s+day[k],0)
     function avg(k){let a=0,b=0;for(const [,day] of days){a+=day[k][0];b+=day[k][1]}return b?decimal(a/b)+' ms':'—'}
     const known=sum('up')+sum('down')
-    return heading('ISP report',days.length+' days with data · last 30 days')+(printing?'':internetTools())+'<div class=tiles>'+tile('Sampled uptime',known?(100*sum('up')/known).toFixed(2)+'%':'—')+tile('Outages',d.outages.length)+tile('Latency',avg('latency'))+tile('Mean jitter',avg('jitter'))+'</div>'+
+    return heading('ISP report',days.length+' days with data · last 30 days')+commitments()+(printing?'':internetTools())+'<div class=tiles>'+tile('Sampled uptime',known?(100*sum('up')/known).toFixed(2)+'%':'—')+tile('Outages',d.outages.length)+tile('Latency',avg('latency'))+tile('Mean jitter',avg('jitter'))+'</div>'+
     '<h3>Latency under load</h3><div class=tiles>'+tile('Idle · ms',decimal(d.idle))+tile('Busy · ms',decimal(d.busy))+'</div><p><small>Set both WAN speeds in Setup → Settings → Advanced sources. Five samples per load band required. Jitter uses the change between consecutive minute readings.</small></p>'+
     '<h3>Outage log</h3>'+groupCards(d.outages.map(o=>insightCard(stamp(o.start),o.cause+' · '+o.affected+' online clients at onset'+(printing?'':' · '+o.power.map(x=>x.join(' ')).join(' · ')),undefined,o.end?duration(o.end-o.start)+(o.gap?' · gap':''):'Ongoing','risk')).join('')||insightCard('No recorded outages','Unknown periods are excluded.'))+
     '<h3>Daily coverage</h3>'+days.map(([day,v])=>'<div class=sensor><span>'+esc(day)+'<small>'+(v.up+v.down)+' known minutes · '+v.unknown+' unknown</small></span><span>'+v.down+' down<small>'+(v.loss[1]?decimal(v.loss[0]/v.loss[1])+'% loss':'Loss unavailable')+'</small></span></div>').join('')
@@ -47,11 +47,11 @@ function trafficView(){
     const f=db.metrics.exports, t=f.totals
     const ranked=db.nodes.filter(n=>n.role==='client'&&n.status==='Online'&&n.flow.rates.some(Boolean)).map(n=>[n,n.flow.rates.reduce((sum,r)=>sum+(r?.[0]||0),0)]).sort((a,b)=>b[1]-a[1])
     const mb=x=>x==null?'—':decimal(x/1e6)+' MB'
-    return heading('Traffic leaders',insights().load==null?'Set WAN speeds in Setup → Settings → Advanced sources':decimal(insights().load)+'% peak direction · WAN')+
+    return flowExplorer()+heading('Traffic leaders',insights().load==null?'Set WAN speeds in Setup → Settings → Advanced sources':decimal(insights().load)+'% peak direction · WAN')+
     ranked.map(([n,v])=>'<button class=rank onclick="jump('+db.nodes.indexOf(n)+')"><div class=between><strong>'+esc(n.name)+'</strong><small>'+decimal(v)+' Mbps</small></div><div class=track><div style="width:'+100*v/(ranked[0][1]||1)+'%"></div></div><small>↓ '+esc(fmt(n.flow.rates[0]))+' &nbsp; ↑ '+esc(fmt(n.flow.rates[1]))+'</small></button>').join('')+
     (ranked.length?'':'<p>Waiting for individual client rates</p>')+
     '<h3>Traffic Flow · '+esc(f.state)+'</h3><div class=tiles>'+tile('Local',mb(t.LAN))+tile('External',mb(t.External))+'</div><p><small>Exports received over roughly five minutes. External includes destinations outside configured networks. Port hints are estimates. Encrypted apps can share a port.</small></p>'+
-    Object.entries(t).filter(([k])=>!['LAN','External'].includes(k)).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class=sensor>'+esc(db.nodes.find(n=>n.ip===k)?.name||k)+'<small>'+mb(v)+'</small></div>').join('')
+    ''
 }
 function serviceView(){
     const d=insights()
@@ -154,6 +154,7 @@ async function saveIntel(e){
     const targets=[...new Set(f.get('targets').split(',').map(x=>x.trim()).filter(Boolean))]
     if(targets.length>8||targets.some(x=>!x.startsWith('binary_sensor.')))return alert('Choose up to eight binary sensor entities.')
     c.targets=targets
+    c.watchdog=f.has('watchdog');c.uptime_goal=Number(f.get('uptime_goal')||99.9)
     if(f.get('dns').trim())c.dns=f.get('dns').trim()
     if(f.get('speed_entity')){c.speed_entity=f.get('speed_entity');c.speed_hour=Number(f.get('speed_hour'))}
     for(const k of ['download','upload'])if(f.get(k))c[k]=Number(f.get(k))

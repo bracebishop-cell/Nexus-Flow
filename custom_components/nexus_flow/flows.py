@@ -1,10 +1,10 @@
 """Local NetFlow v5 collector. Only aggregated volumes leave this module."""
 
+import asyncio
 from collections import Counter, deque
 from ipaddress import IPv4Address, IPv4Network
 from struct import unpack_from
 from time import monotonic
-import asyncio
 
 
 def settings(bind, exporter, networks):
@@ -37,6 +37,12 @@ def category(a, b, proto):
         (51820, "Possible WireGuard"),
         (1935, "Possible streaming"),
         (27015, "Possible gaming"),
+        (22, "SSH / file transfer"),
+        (3389, "Remote desktop"),
+        (3478, "Possible calls / STUN"),
+        (3074, "Possible gaming"),
+        (8554, "RTSP video"),
+        (32400, "Possible media server"),
         (443, "Encrypted web / other"),
         (80, "Web"),
     ]:
@@ -50,6 +56,9 @@ class Collector(asyncio.DatagramProtocol):
         self.exporter = exporter
         self.scopes = scopes
         self.buckets = deque(maxlen=10)
+        self.pairs = deque(maxlen=10)
+        self.locations = {}
+        self.geo_status = "Waiting for location database"
         self.recent = deque(maxlen=128)
         self.state = "Waiting for exports"
 
@@ -64,6 +73,9 @@ class Collector(asyncio.DatagramProtocol):
         self.recent.append(data[:24])
         now = int(monotonic() // 30)
         if not self.buckets or self.buckets[-1][0] != now:
+            while self.pairs and now - self.pairs[0][0] >= 10:
+                self.pairs.popleft()
+            self.pairs.append((now, Counter()))
             self.buckets.append((now, Counter()))
         values = self.buckets[-1][1]
         for i in range(24, len(data), 48):
@@ -74,12 +86,42 @@ class Collector(asyncio.DatagramProtocol):
                 continue
             scope = "LAN" if len(local) == 2 else "External"
             values[scope] += size
-            label = category(sp, dp, proto)
+            label = category(sp, dp, proto) if proto in (6, 17, 1) else "Other"
+            if proto == 17 and 443 in (sp, dp):
+                label = "Possible QUIC"
+            pair = (str(ips[0]), str(ips[1]), label)
+            recent = self.pairs[-1][1]
+            if pair in recent or len(recent) < 1024:
+                recent[pair] += size
+            else:
+                values["Omitted detail"] += size
             values[label] += size
             for ip in set(local):
                 if len(values) < 2048:
                     values[str(ip)] += size
                     values[(str(ip), label)] += size
+
+    def active_pairs(self):
+        while self.pairs and int(monotonic() // 30) - self.pairs[0][0] >= 10:
+            self.pairs.popleft()
+        pairs = Counter()
+        minute = int(monotonic() // 30)
+        for ts, bucket in self.pairs:
+            if minute - ts < 10:
+                pairs.update(bucket)
+        return pairs
+
+    def local(self, ip):
+        address = IPv4Address(ip)
+        return any(address in block for block in self.scopes)
+
+    def lookups(self):
+        return {
+            ip
+            for pair, _ in self.active_pairs().most_common(512)
+            for ip in pair[:2]
+            if IPv4Address(ip).is_global and not IPv4Address(ip).is_multicast
+        }
 
     def report(self):
         totals = Counter()
@@ -87,10 +129,29 @@ class Collector(asyncio.DatagramProtocol):
             if int(monotonic() // 30) - ts < 10:
                 totals.update(counts)
         hints = {}
-        for k, v in totals.most_common():
+        for k, _v in totals.most_common():
             if isinstance(k, tuple):
                 hints.setdefault(k[0], []).append(k[1])
+        links = Counter()
+        geography = Counter()
+        for (a, b, label), size in self.active_pairs().items():
+            left, right = self.local(a), self.local(b)
+            if not (left and right):
+                remote = b if left else a
+                loc = self.locations.get(remote)
+                if loc and left:
+                    geography[loc] += size
+                peer = loc[0] if loc else "External"
+                if left:
+                    b = "@" + peer
+                else:
+                    a = "@" + peer
+            links[(a, b, label)] += size
         return dict(
+            pairs=[[*pair, v] for pair, v in links.most_common(512)],
+            places=[[*loc, v] for loc, v in geography.most_common(100)],
+            geo_status=self.geo_status,
+            partial=len(links) > 512 or bool(totals.get("Omitted detail")),
             state="Receiving" if totals else self.state,
             totals={k: v for k, v in totals.items() if isinstance(k, str)},
             hints=hints,

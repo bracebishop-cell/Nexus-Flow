@@ -367,6 +367,9 @@ def build(records, cfg, hosts=None, now=0, tables=None):
         if not url_ok(d["url"]):
             d["url"] = ""
     devices = [d for d in devices if d["role"] != "ignore"]
+    from .intelligence import topology, neighbor_roles
+
+    neighbor_roles(devices, tables or {}, overrides)
     network = {d["id"]: d for d in devices if d["role"] != "client"}
     aliases = {}
     for key, d in network.items():
@@ -440,6 +443,7 @@ def build(records, cfg, hosts=None, now=0, tables=None):
         if host.get("ccq") is not None:
             d["ccq"] = host["ccq"]
     hive.fuse(devices, records, hosts or {}, overrides, now, online, metric)
+    topology(devices, tables or {}, hosts or {}, cfg)
     for d in devices:
         visited = {d["id"]}
         parent = d["parent"]

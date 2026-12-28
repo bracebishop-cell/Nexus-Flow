@@ -6,6 +6,10 @@ import ssl
 from .sources import mac_key
 
 TABLES = {
+    "neighbors": (
+        "/ip/neighbor/print",
+        "interface,mac-address,identity,platform,board,discovered-by,interface-name,age",
+    ),
     "leases": (
         "/ip/dhcp-server/lease/print",
         "mac-address,address,host-name,status,expires-after,last-seen,server,disabled",
@@ -112,7 +116,7 @@ def yes(v):
 def normalize(tables):
     hosts = {}
     own = {mac_key(r.get("mac-address")) for r in tables.get("ports", [])}
-    for group in ("leases", "arp", "bridge", "wifi", "wireless"):
+    for group in ("leases", "arp", "bridge", "wifi", "wireless", "neighbors"):
         for r in tables.get(group, []):
             mac = mac_key(r.get("mac-address"))
             if (
@@ -130,6 +134,8 @@ def normalize(tables):
             h = hosts.setdefault(mac, {"sources": []})
             if group not in h["sources"]:
                 h["sources"].append(group)
+            if group == "neighbors" and not h.get("hostname"):
+                h["hostname"] = r.get("identity") or r.get("board")
             if group == "leases":
                 h.update(
                     hostname=r.get("host-name"),

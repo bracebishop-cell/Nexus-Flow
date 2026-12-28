@@ -94,6 +94,7 @@ function chain(i) {
 
 let savedView
 function closeCard() {
+    tracing=false;portChoice=""
     document.body.classList.remove('focused')
     if(savedView){[scale,yaw,pitch,panX,panY]=savedView;savedView=null}
     const restore=openId && nodes[chosen]?.role==='client'&&!matches(nodes[chosen])
@@ -103,6 +104,7 @@ function closeCard() {
 }
 
 function inspect(i) {
+    tracing=false;portChoice=""
     if (!nodes[i]) return
     if(!savedView)savedView=[scale,yaw,pitch,panX,panY]
     document.body.classList.add('focused')
@@ -121,11 +123,14 @@ function showCard(resetForm = false) {
     ports.hidden=!['router','switch'].includes(n.role)
     if(!ports.hidden){
         const expanded=$('routerSensors')?.open
-        ports.innerHTML=n.role==='router'?portDetails():'<summary>Switch connections</summary><div class=sockets>'+db.nodes.filter(x=>x.parent===n.id).map(x=>'<div class=socket><b>'+esc(x.cable?.port_out||'Unassigned port')+'</b><small>'+esc(x.name)+'</small><span>'+esc(x.cable?.cable)+'</span></div>').join('')+'</div><small>Only mapped downstream devices are shown.</small>'
+        ports.innerHTML=n.role==='router'?portDetails():'<summary>Switch connections</summary>'+portPanel(n)
         if(expanded&&$('routerSensors'))$('routerSensors').open=true
     }
     $('drawer').lastElementChild.firstElementChild.textContent=n.role==='isp'?'ISP settings':'Edit in setup'
+    const opened=[...$('quick').querySelectorAll('details')].map(d=>d.open)
     focusPanel(n)
+    $('quick').insertAdjacentHTML('beforeend',identityPanel(n))
+    if(!resetForm)$('quick').querySelectorAll('details').forEach((d,i)=>d.open=!!opened[i])
     trafficCard(n)
     $('name').textContent = n.name;
     $('subtitle').textContent = n.huawei?'Huawei 5G · Access point':n.entity || n.evidence || n.kind || ''
@@ -389,14 +394,11 @@ function profileDetails(n){
 }
 function portDetails(){
     const ports=Object.entries(db.metrics.ports||{})
-    const sockets='<div class=sockets>'+ports.map(([key,v])=>{
-        const attached=db.nodes.filter(n=>n.health?.port===key||n.observed_port===key)
-        return '<div class="socket '+(v.issues.length?'Warning':v.up?'OK':'Unknown')+'"><b>'+esc(key)+'</b><span>'+esc(v.up===false?'Down':v.up?'Up':'Unknown')+'</span><small>'+esc(attached.map(n=>n.name).join(', ')||'No mapped device')+'</small></div>'
-    }).join('')+'</div>'
+    const sockets=portPanel(db.nodes[0])
     const sensors=cat.filter(x=>x[2]?.includes('mikrotik')&&x[0].startsWith('sensor.'))
     const raw=sensors.length?'<details id=routerSensors><summary>All MikroTik sensors</summary>'+sensors.map(r=>'<div class=sensor><span>'+esc(r[1])+'<small>'+esc(r[0])+'</small></span><strong>'+esc(r.slice(3).join(' '))+'</strong></div>').join('')+'</details>':''
     const warn=ports.filter(([k,v])=>v.issues.length).length
-    return '<summary>Router ports'+(warn?' · '+warn+' flagged':'')+'</summary><small>Recent changes stay flagged for five minutes. Unused ports may be down.</small>'+sockets+(ports.map(([k,v])=>'<div class=sensor><span><strong>'+esc(k)+'</strong><small>'+esc(v.issues.join(' · ')||(v.up?'Up':'Monitoring'))+'</small></span><span>Errors ↓ '+esc(v['rx-error']??'—')+' ↑ '+esc(v['tx-error']??'—')+'<br>Drops ↓ '+esc(v['rx-drop']??'—')+' ↑ '+esc(v['tx-drop']??'—')+'</span></div>').join('')||'<p>Enable MikroTik Extended port trackers and error counters or configure the optional RouterOS connection.</p>')+raw
+    return '<summary>Router ports'+(warn?' · '+warn+' flagged':'')+'</summary><small>Recent changes stay flagged for five minutes. Unused ports may be down.</small>'+sockets+raw
 }
 function drawMedium(ctx,n,X,Y,k){
     if(!['Wi-Fi','Ethernet'].includes(n.medium))return
@@ -473,8 +475,10 @@ function timeline(){
     return html+(events.length?'':'<p>No events in this view yet.</p>')
 }
 function other(){
+    const scroll=document.querySelector('.flowBox')?.scrollTop||0
     const opened=[...$('extra').querySelectorAll('details')].filter(el=>el.open).map(el=>el.querySelector('summary')?.textContent)
     $('extra').innerHTML=tab==='Devices'?inventory():analytics()
+    if(document.querySelector('.flowBox'))document.querySelector('.flowBox').scrollTop=scroll
     for(const el of $('extra').querySelectorAll('details'))if(opened.includes(el.querySelector('summary')?.textContent))el.open=true
 }
 function options(list, v) {
@@ -1011,7 +1015,7 @@ function frame(now) {
         requestAnimationFrame(frame);
         return
     }
-    if(openId && !$('drawer').hidden && focusFrame()){requestAnimationFrame(frame);return}
+    if(openId && !$('drawer').hidden && !tracing && focusFrame()){requestAnimationFrame(frame);return}
     F = Math.min(W / 640, H / 460) * scale
     let P = positions(),
         route = $('drawer').hidden || nodes[chosen]?.id!==openId ? [] : chain(chosen)
@@ -1020,7 +1024,7 @@ function frame(now) {
         for (let j = -480; j <= 480; j += 40)
             for (let t of [0, 1]) path([-480, 480].map(q => proj(t ? [j, -42, q] : [q, -42, j])), null, '#49739738', .7)
     const impacted=new Set(Object.values(db.metrics.intel.faults).flat())
-    const dim=i=>route.length&&!route.includes(i)&&!db.metrics.intel.deps[openId]?.includes(nodes[i].id)
+    const dim=i=>route.length&&!route.includes(i)
     let off = i => nodes[i].status === 'Offline';
     edges = []
     parents().forEach((u, i) => {
@@ -1043,7 +1047,14 @@ function frame(now) {
         else if (!['Ethernet','Fibre'].includes(nodes[i].medium)) ctx.setLineDash([2, 5]);
         path(Q, null, col, focus ? 3 : heat&&load!=null ? 1.5+Math.min(5,load/20) : 1.6+Math.min(3.6,strength*.48));
         ctx.setLineDash([])
-        if ((nodes[i].role==='client' && nodes[i].status !== 'Online') || off(i) || off(u)) return
+        const fault=off(i)||off(u)||['Down','Warning'].includes(nodes[i].health?.grade)||impacted.has(nodes[i].id)||load>=85
+        if(fault){
+            const pulse=1+Math.sin(time*3+i)
+            const color=off(i)||off(u)||nodes[i].health?.grade==='Down'?red:'#ffa464'
+            const mid=at(.5,0)
+            dot(mid,6+pulse*3,color+'45');dot(mid,3.5,color)
+        }
+        if ((nodes[i].role==='client'  && nodes[i].status !== 'Online') || off(i) || off(u)) return
         for (let j = 0; j < 2; j++) {
             let rate = rates[j]?.[0];
             if (!(rate > 0)) continue;

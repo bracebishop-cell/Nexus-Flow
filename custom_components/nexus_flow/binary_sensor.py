@@ -18,6 +18,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 ("new", "New device"),
                 ("camera", "Camera network fault"),
                 ("dns_failed", "DNS failure"),
+                ("watchdog","External checks failed"),
+                ("saturation","WAN saturation"),
+                ("iot","Unusual IoT traffic"),
             )
         ]
     )

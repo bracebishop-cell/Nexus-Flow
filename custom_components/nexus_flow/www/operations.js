@@ -3,7 +3,7 @@ function extraSources(c){
     const tests=cat.filter(r=>r[2]==='speedtestdotnet'&&r[0].startsWith('sensor.'))
     const ids=new Map([[c.speed_entity,c.speed_entity],...tests.map(r=>[r[0],r[1]])])
     ids.delete(undefined);ids.delete('')
-    return '<details><summary>Internet checks</summary><label>Reachability sensors · up to 8, comma separated<input list=intelIds name=targets value="'+esc((c.targets||[]).join(', '))+'" placeholder="binary_sensor.ping_…"></label>'+
+    return '<details><summary>Internet checks</summary><label class=checkLine><input type=checkbox name=watchdog '+(c.watchdog?'checked':'')+'> Independent internet watchdog</label><small>Open a TCP connection to Cloudflare, Google and Quad9 on port 443 every minute. Failed checks can also mean filtering.</small><label>Uptime goal · %<input name=uptime_goal type=number min=1 max=100 step=any value="'+esc(c.uptime_goal??99.9)+'"></label><label>Reachability sensors · up to 8, comma separated<input list=intelIds name=targets value="'+esc((c.targets||[]).join(', '))+'" placeholder="binary_sensor.ping_…"></label>'+
         '<label>DNS lookup every minute<input name=dns placeholder="Optional hostname" value="'+esc(c.dns)+'"></label><small>Uses the Home Assistant resolver. Cached responses can be faster.</small>'+
         '<label>Daily speed test<select name=speed_entity>'+options([['','Off'],...ids],c.speed_entity||'')+'</select></label><label>Local time<select name=speed_hour>'+options(Array.from({length:24},(_,i)=>[i,String(i).padStart(2,'0')+':00']),c.speed_hour??4)+'</select></label>'+
         '<small>Requires the Home Assistant Speedtest.net integration. Tests use bandwidth. Pick one sensor to refresh the integration.</small></details>'

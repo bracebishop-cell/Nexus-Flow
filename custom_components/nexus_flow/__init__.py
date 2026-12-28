@@ -23,7 +23,17 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import discovery, flows, huawei, insights, operations, probes, profiles, router
+from . import (
+    discovery,
+    flows,
+    huawei,
+    insights,
+    intelligence,
+    operations,
+    probes,
+    profiles,
+    router,
+)
 from .health import Health
 from .network import build, metric, url_ok
 from .sources import live_clients, wan_address
@@ -95,6 +105,10 @@ SETTINGS = vol.Schema(
         vol.Optional("alerts"): bool,
         vol.Optional("intel"): {
             vol.Optional("new"): bool,
+            vol.Optional("watchdog"): bool,
+            vol.Optional("uptime_goal"): vol.All(
+                vol.Coerce(float), vol.Range(min=1, max=100)
+            ),
             vol.Optional("targets"): vol.All([str], vol.Length(max=8)),
             vol.Optional("dns"): vol.All(
                 str, vol.Length(max=253), vol.Match(r"^[A-Za-z0-9.-]+$")
@@ -185,6 +199,8 @@ class Monitor:
         self.outputs = {}
         self.equipment = {}
         self.dns = {}
+        self.checks = []
+        self.checked = 0
         self.pending = {}
         self.last_sample = 0
         self.links = LinkHistory()
@@ -348,6 +364,14 @@ class Monitor:
                                 model_reason=label + " traffic",
                             )
                             break
+        checks = (
+            self.checks
+            if effective.get("intel", {}).get("watchdog") and now - self.checked < 130
+            else []
+        )
+        intelligence.analyze(
+            nodes, metrics, effective, self.data["memory"], now, commit, checks, rows
+        )
         result = {
             "nodes": nodes,
             "metrics": metrics,
@@ -373,6 +397,22 @@ class Monitor:
         nodes = res["nodes"]
         metrics = res["metrics"]
         self.outputs = operations.outputs(nodes, metrics)
+        analysis = metrics["analysis"]
+        self.outputs["iot"] = (
+            bool(analysis["alerts"])
+            if metrics["exports"]["state"] == "Receiving"
+            else None
+        )
+        self.outputs["saturation"] = (
+            bool(analysis["saturation"])
+            if metrics["intel"]["load"] is not None
+            else None
+        )
+        self.outputs["watchdog"] = (
+            not any(ms is not None for _, ms in analysis["checks"])
+            if analysis["checks"]
+            else None
+        )
         self.equipment = {n["id"]: n["name"] for n in nodes if n["role"] != "client"}
         self.outputs.update(
             {
@@ -577,6 +617,16 @@ async def async_setup_entry(hass, entry):
 
     async def run_extra(unused=None):
         opts = app.data["cfg"].get("intel", {})
+        if opts.get("watchdog"):
+            app.checks = await intelligence.watchdog()
+            app.checked = int(time())
+        if app.collector:
+            addresses = app.collector.lookups()
+            db = Path(hass.config.path("GeoLite2-City.mmdb"))
+            (
+                app.collector.locations,
+                app.collector.geo_status,
+            ) = await hass.async_add_executor_job(intelligence.locate, db, addresses)
         if host := opts.get("dns"):
             loop = asyncio.get_running_loop()
             start = loop.time()
@@ -635,7 +685,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=100",
+        module_url=BASE + "/panel.js?v=110",
         require_admin=True,
     )
     if entry.options.get("collect"):

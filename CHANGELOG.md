@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.1.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/1.1.0)
+
+Add device fingerprints, neighbour discovery, link tracing, fault pulses, interactive ports, Wi-Fi roaming, conversation and traffic reports, local destination mapping, monitoring alerts and plan comparisons. [Activation notes](docs/analytics.md#activate-the-110-reports).
+
 ## [1.0.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/1.0.0)
 
 Add adaptive wiring, 32 model choices, live editor defaults, link diagnostics, inventory review, ISP reporting and Home Assistant automation entities. [Upgrade notes](releases/1.0.0.md).

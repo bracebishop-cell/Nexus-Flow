@@ -46,3 +46,17 @@
 .socket{background:#0a1421;border:1px solid #324359;border-radius:8px;padding:10px;overflow-wrap:anywhere}
 .socket:before{content:'';display:block;background:#01060a;border:2px solid currentColor;border-radius:3px;width:30px;height:18px;box-shadow:inset 0 4px #b39354;margin-bottom:7px}
 .socket span,.socket small{display:block;font-size:11px;margin-top:4px}
+.flowTabs{display:flex;flex-wrap:wrap;gap:5px;margin:14px 0}
+.flowTabs button{padding:9px;font-size:13px;flex:auto}
+.flowBox,.portRead{padding:14px;background:#0f1d2e;border:1px solid #263e55;border-radius:14px;margin:12px 0;overflow-wrap:anywhere}
+.flowBox{max-height:62vh;overflow:auto}
+.flowBox button:disabled{opacity:1;cursor:default}
+.conversation{display:grid;grid-template-columns:1fr 26px 1fr;align-items:center;gap:4px;width:100%;margin:8px 0;text-align:left;font-size:13px}
+.conversation span{color:#64e7cb;font-size:20px}
+.conversation small{grid-column:1/-1}
+.earth{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:15px;align-items:center}
+.earth svg{width:100%;max-height:45vh}
+.portRead button small{display:block}
+.trace{width:100%;margin:10px 0}
+.socket.active,.trace.active{border-color:#55edd0}
+.river{width:100%;display:block;margin:12px auto;max-width:640px;fill:#d1e3f7;font:12px system-ui}

@@ -55,6 +55,17 @@ def interfaces(records, tables):
                     aliases[alias] = name
             if m[1] == "interface_connection":
                 ports[name].setdefault("up", yes(r["state"]))
+                for field in (
+                    "rate",
+                    "link_rate",
+                    "speed",
+                    "full_duplex",
+                    "full-duplex",
+                ):
+                    if field in a:
+                        ports[name]["duplex" if "duplex" in field else "speed"] = str(
+                            a[field]
+                        )[:40]
             elif m[1].startswith("traffic"):
                 from .network import metric
 

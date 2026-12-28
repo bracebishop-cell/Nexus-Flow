@@ -21,7 +21,11 @@
 
 *Skyline view with simulated devices and readings. The dashboard runs locally inside Home Assistant.*
 
-## [New in 1.0.0](releases/1.0.0.md)
+## [New in 1.1.0](releases/1.1.0.md)
+
+Trace a device’s path to the ISP, inspect router ports, follow Wi-Fi roaming and review the observations behind a device match. Compare bandwidth and uptime with your plan. [Enable the optional traffic reports](docs/analytics.md#activate-the-110-reports) for conversation paths, bandwidth waterfalls, protocol estimates, the destination globe and unusual IoT traffic.
+
+## Wiring and monitoring
 
 Route cables on separate tracks in Setup, preview 32 models and review detected fields before saving. Use **Analytics → Health** to investigate a problem, **Internet** to print a provider report and **Inventory** to review new clients. The integration exposes monitoring entities for Home Assistant automations.
 
