@@ -1,5 +1,9 @@
 # Release notes
 
+## [0.9.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.9.0)
+
+Add a [3D network editor](docs/network-setup.md) with visual wiring, saved layouts, live model previews and local vendor hints.
+
 ## [0.8.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.8.0)
 
 Add [network setup](docs/network-setup.md), static equipment, port and cable mapping, individual path monitoring, source comparison and isolated device focus.

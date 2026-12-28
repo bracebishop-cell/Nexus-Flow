@@ -2,6 +2,21 @@
 
 **Setup** edits the shared network in Home Assistant. **Overview** displays the saved result. The editor changes the dashboard only. It never reconfigures an address, switch port or access point on your equipment.
 
+## Work in 3D
+
+The editor starts with equipment visible. Turn on **Clients** for endpoints or find a device by name, IP or MAC in the list.
+
+- **Select** a model, its label or a cable to edit. Drag empty space to orbit. Use the zoom buttons or wheel to move closer. **Fit** recentres the scene.
+- **Connect** starts at the downstream device. Tap it and then tap its upstream equipment, or drag from the first device to the second. When editing a device, use **Pick uplink on map**. Check the highlighted path, choose the medium, enter the port on each end and select **Save network**. Choose Unassigned in the uplink field to disconnect.
+- **Move** lets you drag models across the floor and pan by dragging empty space. **Undo** steps back through position changes. **Auto layout** clears manual positions. Select **Save layout** to share positions across Home Assistant. While a device is open, **Save network** also saves layout edits. Cancel discards edits to that device.
+- **Overview** uses the saved connections and arranges its own paths to fit the display. Moving a model in Setup alone never changes physical or logical connectivity.
+
+## Identify a client
+
+In Setup select a client and check **3D model**. The preview updates as you select a manual model. Save the device to apply the override. Select Automatic to resume detection. In Overview, open **Device information** for the model evidence.
+
+Specific model names, reported types, icons, hostnames, device names and current service announcements guide identification. A previously identified MAC can retain its last match. The offline MAC vendor database provides lower-confidence hints for selected manufacturers. Broad vendors such as Apple and Samsung alone leave the model unclassified. Locally administered MACs skip vendor prefix lookup. A vendor hint can be wrong, especially with replacement adapters and virtual machines. Device type and network role are separate. Assign a network role before using a client as an uplink.
+
 ## Example
 
 1. Open **Setup → + Equipment**. Name the switch, choose Switch, select the gateway and enter the upstream port, such as ether3. Enter the switch port used for this cable, such as 1. Add a label and capacity in Mbps if known. Save.
@@ -9,7 +24,7 @@
 3. Select an existing client. For a stationary wireless camera, select the access point and Wi-Fi. Leave port and cable fields empty. For a wired client select Ethernet or Fibre and enter both ends. Leave roaming clients on Automatic to follow reported associations.
 4. Return to Overview. Tap a device to isolate its 3D model. Drag to rotate, use the wheel or pinch to zoom, and open device information, source conflicts or history. Follow a connection by selecting another device along the path. Close returns to the network.
 
-The schedule shows each incoming link. Edit the downstream device to change that link. Ports are free-text labels, unique per device. Use consistent spelling. An equipment name is sufficient for an unmanaged switch. Optional fields include a management URL, fixed IPv4, MAC, tracker, capacity, traffic sensors and dedicated router health interface. Blank fields use available evidence. A static node may show Unknown while still displaying estimates from its children. Assigning a port label does not provide a counter reading.
+The 3D workspace shows each incoming link. Edit the downstream device to change that link. Ports are free-text labels, unique per device. Use consistent spelling. An equipment name is sufficient for an unmanaged switch. Optional fields include a management URL, fixed IPv4, MAC, tracker, capacity, traffic sensors and dedicated router health interface. Blank fields use available evidence. A static node may show Unknown while still displaying estimates from its children. Assigning a port label does not provide a counter reading.
 
 One upstream path per node is supported. Cycles and conflicting port assignments are rejected. Parallel cables, redundant links and VLAN topology are outside this model. Reassign children before deleting a static parent. Reset overrides to restore automatic handling for a discovered node. Use **More → Settings** for WAN, advanced mappings and alerts.
 

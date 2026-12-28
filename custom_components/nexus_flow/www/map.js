@@ -76,6 +76,7 @@ function toggleMotion(on=!moving){
 toggleMotion(moving)
 
 function switchTab(t) {
+    if(t!==tab&&tab==='Setup'&&!departStudio())return
     if(t!==tab){clearInterval(replayTimer);replayTimer=null;lens=0}
     if(openId && tab==='Map')closeCard()
     tab = t
@@ -183,7 +184,7 @@ function showCard(resetForm = false) {
     $('linkHealth').innerHTML=linkSummary(n.role==='isp'?db.nodes[0]:n)
     $('profileDetails').innerHTML=profileDetails(n)
     Object.assign(rows,{
-       'Category':n.kind,'Classification':n.confidence,'Vendor':n.vendor,'MAC type':n.mac_type,
+       'Category':n.kind,'Classification':n.confidence,'Model evidence':n.model_reason,'Vendor':n.vendor,'MAC type':n.mac_type,
        'Hostname':n.hostname,'Discovery':n.discovery,'Router tables':h.sources?.join(' · '),
        'Bridge port':h.bridge_port,'Bridge':h.bridge,'VLAN':h.vlan,'ARP':h.arp,'ARP interface':h.arp_interface,
        'DHCP server':h.dhcp_server,'Lease remaining':h.lease,'Lease last seen':h.lease_seen,
@@ -414,12 +415,12 @@ function linkPage(){
       '<div class=cards>'+list.map(([n,i])=>'<button class="unit healthUnit" onclick="jump('+i+')"><strong>'+esc(n.name)+'</strong><small>'+esc(n.role==='router'?'ISP':db.nodes.find(d=>d.id===n.parent)?.name||'Unassigned')+'</small>'+linkSummary(n)+'</button>').join('')+'</div>'+
       '<h2>Router interfaces</h2>'+(ports.map(([k,v])=>'<div class=sensor><span><strong>'+esc(k)+'</strong><small>'+esc(v.issues.join(' · ')||(v.up?'Up':'Monitoring'))+'</small></span><span>Errors ↓ '+esc(v['rx-error']??'—')+' ↑ '+esc(v['tx-error']??'—')+'<br>Drops ↓ '+esc(v['rx-drop']??'—')+' ↑ '+esc(v['tx-drop']??'—')+'</span></div>').join('')||'<p>Enable MikroTik Extended port trackers and error counters or configure the optional RouterOS connection.</p>')
 }
-function drawMedium(n,X,Y,k){
+function drawMedium(ctx,n,X,Y,k){
     if(!['Wi-Fi','Ethernet'].includes(n.medium))return
     const wifi=n.medium==='Wi-Fi'
     ctx.save()
     ctx.translate(X+Math.max(10,k*23),Y-Math.max(11,k*28))
-    dot([0,0],9,'#081624')
+    paintDot(ctx,[0,0],9,'#081624')
     ctx.scale(.58,.58);ctx.translate(-12,-12)
     ctx.lineWidth=2.7;ctx.lineCap='round';ctx.strokeStyle=wifi?'#87bcff':'#63efc6'
     ctx.stroke(new Path2D(mediumIcon(n.medium)))
@@ -436,7 +437,7 @@ function inventory(mesh){
         const link=n.role==='router'?'Internet':parent?.name||'Unassigned'
         const hint=[link,n.inferred?'Inferred':n.link].filter(Boolean).join(' · ')
         const sub=[n.kind,n.ip||n.mac,n.role==='router'?'Gateway':n.role==='main'?'Main Deco':n.role==='deco'?'Satellite':''].filter(Boolean).join(' · ')
-        const icon='<span class=glyph>'+glyph(glyphs[n.asset]||glyphs[5])+'</span>'
+        const icon='<span class=glyph>'+glyph(glyphs[n.asset]||'M3 4h18v16H3zM8 12h8')+'</span>'
         const name='<span class=identity><strong>'+esc(n.name)+'</strong><small>'+esc(sub)+'</small></span>'
         body+='<button class="unit '+(mesh?'mesh':'')+'" onclick="jump('+i+')">'+icon+name+badge(n)+
           '<span class=routeLine>'+mediumBadge(n)+esc(hint)+'</span>'+ratePair(n)
@@ -552,7 +553,7 @@ function editDevice(id) {
         ['', 'Automatic'],
         ['none', 'Unassigned'], ...db.nodes.filter(x => x.id !== id && x.role !== 'client').map(x => [x.id, x.name])
     ], d.parent) + '</select></label>') + '<label>Icon<select id=icon>' + options([
-        ['', 'Automatic'], ...['Router', 'Deco', 'Laptop', 'Phone', 'TV', 'TV box', 'Tablet', 'Server', 'Camera','Console','Printer','Smart home'].map((n, i) => [String(i), n])
+        ['', 'Automatic'], ...['Router', 'Deco', 'Laptop', 'Phone', 'TV', 'TV box', 'Tablet', 'Server', 'Camera','Console','Printer','Smart home','Switch','Access point','Desktop','Speaker','Generic'].map((n, i) => [String(i), n])
     ], String(d.asset ?? '')) + '</select></label><label>Management URL<input id=address type=url value="' + esc(d.url ?? n?.url) + '"></label></div>' + (id==='gateway'?'':'<p>Optional dedicated link sensors · For a router LAN port use TX for download and RX for upload. Leave blank for automatic estimates.</p><div class=fields><label>↓ Download<input list=entities id=downSensor value="'+esc(d.down_sensor)+'"></label><label>↑ Upload<input list=entities id=upSensor value="'+esc(d.up_sensor)+'"></label></div>') + '<p><label><input type=checkbox id=critical ' + (d.critical ? 'checked' : '') + '> Critical device</label></p><button onclick="saveDevice(false)">Save device</button> <button onclick="saveDevice(true)">Reset override</button>'
     if(id!=='gateway')$('form').insertAdjacentHTML('afterbegin','<label>Link health interface<select id=healthPort>'+options([['','Automatic'],...Array.from(new Set([...Object.keys(db.metrics.ports||{}),d.health_port].filter(Boolean))).map(k=>[k,k])],d.health_port)+'</select></label><small>Only map a dedicated interface. Shared port faults affect the whole branch.</small>')
 
@@ -808,7 +809,8 @@ function proj([x, y, z]) {
     return [panX + W / 2 + a * k, panY + H * .49 + (b * sin(pitch) - (y - 23) * cos(pitch)) * k, depth, k]
 }
 
-function path(P, fill, stroke, w = 1) {
+function path(P, fill, stroke, w = 1){paintPath(ctx,P,fill,stroke,w)}
+function paintPath(ctx,P,fill,stroke,w=1){
     ctx.beginPath();
     P.forEach(([x, y], j) => j ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
     if (fill) {
@@ -823,7 +825,8 @@ function path(P, fill, stroke, w = 1) {
     }
 }
 
-function dot([x, y], r, c) {
+function dot(p,r,c){paintDot(ctx,p,r,c)}
+function paintDot(ctx,[x,y],r,c){
     ctx.beginPath();
     ctx.arc(x, y, r, 0, pi * 2);
     ctx.fillStyle = c;
@@ -833,7 +836,11 @@ const aqua = '#54f3d1',
     blue = '#83a8ff',
     red = '#ff8075'
 
-function renderNode(o, i, offline) {
+function renderNode(o,i,offline){
+    paintModel(o,i,offline,ctx,proj,nodes,asset,chosen,yaw,pitch,hits)
+}
+function paintModel(o,i,offline,ctx,proj,nodes,asset,chosen,yaw,pitch,hits){
+    const path=(p,f,s,w)=>paintPath(ctx,p,f,s,w),dot=(p,r,c)=>paintDot(ctx,p,r,c)
     let [X, Y, Z, k] = proj(o), c = offline ? red : aqua, r = i === 0 ? 40 : 33
     if(nodes[i].role==='isp'){
         const radius=Math.max(12,Math.min(26,k*30))
@@ -971,6 +978,28 @@ function renderNode(o, i, offline) {
                     solid(x, 25, 17.2, 2, 2, .5, [aqua, aqua, aqua])
                 }
         }
+        if(a===14){
+            solid(-8,0,0,21,38,28,dark,'#587189')
+            solid(-8,3,14,17,31,1,['#182432','#243748','#121c27'])
+            for(let y of [12,26])solid(-8,y,15,9,2,1,[aqua,aqua,aqua])
+            solid(13,0,0,17,3,12,metal)
+            solid(13,3,0,3,11,4,metal)
+            solid(13,13,0,30,20,3,dark)
+            solid(13,14,2,27,17,1,['#247a90','#175986','#196379'])
+        }
+        if(a===15){
+            solid(0,0,0,25,39,22,dark,'#708498')
+            for(const y of [11,27]){
+                solid(0,y-6,12,14,13,2,metal)
+                solid(0,y-4,13,10,9,2,dark)
+            }
+            solid(0,38,11,11,1,1,[aqua,aqua,aqua])
+        }
+        if(a===16){
+            solid(0,0,0,30,25,30,metal,'#8398af')
+            solid(0,9,15,16,6,1,dark)
+            solid(0,11,16,8,2,1,[aqua,aqua,aqua])
+        }
         if(a===9){
             solid(-6,0,0,18,39,27,white)
             solid(-6,0,0,11,42,28,dark)
@@ -999,7 +1028,7 @@ function renderNode(o, i, offline) {
         flush()
     }
     ctx.globalAlpha = 1;
-    drawMedium(nodes[i],X,Y,k)
+    drawMedium(ctx,nodes[i],X,Y,k)
     hits.push({
         i,
         X,

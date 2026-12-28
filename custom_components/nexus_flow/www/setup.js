@@ -6,19 +6,8 @@ function setupPage(key=''){
     setupRev=db.revision
     draftCfg=structuredClone(db.cfg)
     setupList=[...db.nodes].sort((a,b)=>Number(a.role==='client')-Number(b.role==='client'))
-    const root=$('extra')
-    root.innerHTML=heading('Network setup','Build the connections shown in Overview. Changes are shared across Home Assistant.', '<button class=accent onclick="setupPage(\'new\')">+ Equipment</button>')+
-      '<div id=workspace><section id=rack><input id=findNode type=search aria-label="Find equipment or clients" placeholder="Find a name, IP or MAC" oninput="filterSetup=this.value;listSetup()"><div id=equipmentList></div></section><section id=editor></section></div>'
-    $('findNode').value=filterSetup
-    listSetup()
-    if(!key){
-        const links=db.nodes.filter(n=>n.parent)
-        $('editor').innerHTML='<div class=tiles>'+tile('Equipment',db.nodes.filter(n=>n.role!=='client').length)+tile('Assigned ports',links.filter(n=>n.cable?.port_out).length)+'</div><h3>Connection schedule</h3><p>Choose a device to edit its incoming connection. For a client on port 4 of a switch, edit the client and select the switch as its uplink.</p>'+links.map(n=>{
-            const parent=db.nodes.find(p=>p.id===n.parent),c=n.cable||{}
-            return '<button class=connection onclick="setupPage(setupList['+setupList.indexOf(n)+'].id)"><strong>'+esc(parent?.name)+' '+esc(c.port_out)+' → '+esc(n.name)+' '+esc(c.port_in)+'</strong><small>'+esc([c.cable,n.medium,c.speed?c.speed+' Mbps':'',n.inferred?'Inferred':''].filter(Boolean).join(' · '))+'</small></button>'
-        }).join('')
-        return
-    }
+    mountStudio()
+    if(!key)return
     const fresh=key==='new',n=db.nodes.find(d=>d.id===key)||{},d=draftCfg.devices[key]||{},manual=fresh||d.static,gateway=key==='gateway'
     const field=(k,label,example='',type='text',extra='')=>'<label>'+label+'<input name="'+k+'" type="'+type+'" '+extra+' value="'+esc(d[k])+'" placeholder="'+esc(example)+'"></label>'
     const sensor=(k,label)=>field(k,label,'Automatic','text','list="sensorNames"')
@@ -45,18 +34,20 @@ function setupPage(key=''){
         }
         parent.onchange()
     }
-    if(innerWidth<740)$('editor').scrollIntoView({block:'start'})
+    hookStudioForm(n,d,fresh,gateway)
 }
 function listSetup(){
     $('equipmentList').innerHTML=setupList.map((n,i)=>{
         if(![n.name,n.ip,n.mac,n.kind,n.role].join(' ').toLowerCase().includes(filterSetup.toLowerCase()))return ''
-        return '<button class="connection '+(editKey===n.id?'active':'')+'" onclick="setupPage(setupList['+i+'].id)"><strong>'+esc(n.name)+'</strong><small>'+esc([n.kind||equipmentNames[n.role],n.ip,n.status].filter(Boolean).join(' · '))+'</small></button>'
+        return '<button class="connection '+(editKey===n.id?'active':'')+'" onclick="studioSelect(setupList['+i+'].id)"><strong>'+esc(n.name)+'</strong><small>'+esc([n.kind||equipmentNames[n.role],n.ip,n.status].filter(Boolean).join(' · '))+'</small></button>'
     }).join('')||'<p>No devices match.</p>'
 }
 async function storeBuild(event,remove=false){
     event.preventDefault()
     const c=structuredClone(draftCfg),key=editKey==='new'?'static.'+Array.from(crypto.getRandomValues(new Uint32Array(3))).join('-'):editKey
     const d=c.devices[key]||{},form=$('buildForm'),fields=new FormData(form)
+    c.positions={...studio.placed}
+    delete c.positions.new
     if(remove){
         if(d.static&&Object.values(c.devices).some(v=>v.parent===key))return $('buildMsg').textContent='Reassign downstream connections before removing this device.'
         if(!confirm(d.static?'Remove this equipment from the saved network?':'Reset this device to automatic settings?'))return
@@ -64,14 +55,16 @@ async function storeBuild(event,remove=false){
     }else{
         if(editKey==='new')d.static=true
         for(const [field,value] of fields){
-            if(value.trim())d[field]=field==='speed'?Number(value):value.trim()
+            if(value.trim())d[field]=['speed','asset'].includes(field)?Number(value):value.trim()
             else delete d[field]
         }
         for(const k of ['critical','ping'])d[k]=fields.has(k)
         if(d.link==='Wi-Fi'&&(d.port_in||d.port_out||d.cable))return $('buildMsg').textContent='Clear physical ports and cable details for Wi-Fi.'
         c.devices[key]=d
     }
-    if(await save(c,setupRev)){filterSetup='';setupPage();$('extra').scrollIntoView({block:'start'})}
+    if(remove&&c.positions)delete c.positions[key]
+    if(editKey==='new'&&studio.placed.new)c.positions[key]=studio.placed.new
+    if(await save(c,setupRev)){filterSetup='';studioReset();setupPage()}
 }
 function focusPanel(n){
     const p=n.probe||{},c=n.cable||{}

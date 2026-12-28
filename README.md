@@ -23,7 +23,7 @@
 
 ## [Build your network](docs/network-setup.md)
 
-Use **Setup** to add switches, third-party access points and other equipment. Record cable endpoints, capacity and addresses. Tap any device on Overview to inspect it in isolation, compare source reports and review its local path measurements. Per-device ICMP checks are optional and off by default.
+Open **Setup** to build the network in 3D. Drag a connection from a device to its uplink, reposition equipment or enable the client layer. Review suggested models and override them when needed. Record cable endpoints, capacity and addresses. Tap any device on Overview to inspect it in isolation, compare source reports and review its local path measurements. Per-device ICMP checks are optional and off by default.
 
 ## [Network intelligence](docs/analytics.md)
 

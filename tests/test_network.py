@@ -825,3 +825,52 @@ class NetworkSetupTests(unittest.TestCase):
             asyncio.run(probes.run(self.opts))
             self.assertNotIn("loss", probes.results["static.sw"])
             self.assertIn("error", probes.results["static.sw"])
+
+
+class TestModelHints(unittest.TestCase):
+    def detect(self, mac, vendor, name="Unknown", model="", manual=None):
+        rows = [row(name, mac, device_model=model)]
+        cfg = (
+            {"devices": {rows[0]["id"]: {"asset": manual}}}
+            if manual is not None
+            else {}
+        )
+        nodes, metrics = build(rows, cfg)
+        Health().assess(nodes, metrics, cfg, rows, {}, 150, True)
+        identify(
+            nodes, rows, {}, {}, {}, lambda m: vendor, cfg, {}, "2026-01-01", 150, True
+        )
+        return nodes[-1]
+
+    def test_vendor_hint(self):
+        n = self.detect("00:09:BF:22:33:44", "Nintendo Co., Ltd.")
+        self.assertEqual((n["asset"], n["confidence"]), (9, "Vendor hint"))
+        self.assertIn("Nintendo", n["model_reason"])
+
+    def test_ambiguous_and_private(self):
+        self.assertEqual(self.detect("00:11:22:33:44:55", "Samsung")["asset"], 16)
+        self.assertEqual(self.detect("02:09:BF:22:33:44", "Nintendo")["asset"], 16)
+        self.assertEqual(self.detect("00:11:22:33:44:55", "SonoSite")["asset"], 16)
+
+    def test_stronger_evidence(self):
+        self.assertEqual(
+            self.detect("00:11:22:33:44:55", "Espressif", "Unknown", "IPCamera")[
+                "asset"
+            ],
+            8,
+        )
+        self.assertEqual(
+            self.detect("00:11:22:33:44:55", "Espressif", "Unknown", "IPCamera", 14)[
+                "asset"
+            ],
+            14,
+        )
+        for text, expected in [
+            ("Android TV", 4),
+            ("Galaxy Tab", 6),
+            ("SM-A075F", 3),
+            ("HomePod", 15),
+            ("OptiPlex", 14),
+            ("TL-SG108", 12),
+        ]:
+            self.assertEqual(classify(text)[1], expected)

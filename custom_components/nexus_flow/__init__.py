@@ -49,7 +49,7 @@ DEVICE = vol.Schema(
             ["", "main", "deco", "client", "ignore", "switch", "ap", "equipment"]
         ),
         vol.Optional("parent"): str,
-        vol.Optional("asset"): vol.All(int, vol.Range(min=0, max=11)),
+        vol.Optional("asset"): vol.All(int, vol.Range(min=0, max=16)),
         vol.Optional("url"): str,
         vol.Optional("critical"): bool,
         vol.Optional("health_port"): str,
@@ -78,6 +78,15 @@ SETTINGS = vol.Schema(
     {
         vol.Optional("map"): {vol.In(KEYS): str},
         vol.Optional("devices"): {str: DEVICE},
+        vol.Optional("positions"): vol.All(
+            {
+                str: vol.All(
+                    [vol.All(int, vol.Range(min=-20000, max=20000))],
+                    vol.Length(min=2, max=2),
+                )
+            },
+            vol.Length(max=2048),
+        ),
         vol.Optional("alerts"): bool,
         vol.Optional("intel"): {
             vol.Optional("new"): bool,
@@ -278,7 +287,12 @@ class Monitor:
                         ("MQTT", "Smart home endpoint", 11),
                     ]:
                         if label in labels:
-                            n.update(kind=kind, asset=icon, confidence="Port hint only")
+                            n.update(
+                                kind=kind,
+                                asset=icon,
+                                confidence="Port hint only",
+                                model_reason=label + " traffic",
+                            )
                             break
         result = {
             "nodes": nodes,
@@ -507,7 +521,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=080",
+        module_url=BASE + "/panel.js?v=090",
         require_admin=True,
     )
     if entry.options.get("collect"):

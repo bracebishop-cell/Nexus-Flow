@@ -1,0 +1,30 @@
+#work3{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,31%);gap:14px;margin-top:16px;align-items:start}
+#stageBox,#work3 #editor{min-width:0;border-radius:18px;border:1px solid #29425a;background:#0a1625;overflow:hidden}
+#work3 #editor{overflow:auto;max-height:calc(65dvh + 155px)}
+#stage{position:relative;height:clamp(410px,65dvh,860px);background:radial-gradient(ellipse at center,#12314a,#07111e 83%);border-block:1px solid #1d344a}
+#world{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#world:active{cursor:grabbing}
+.studioTools,#cam{display:flex;align-items:center;gap:6px;padding:10px}
+.studioTools button,#cam button{font-size:13px;padding:9px 13px;min-height:38px}
+.studioTools button:last-child{margin-left:auto}
+#cam{position:absolute;bottom:0;right:0}
+#cam button{background:#10253ced}
+#studioHint{padding:11px 14px 2px;font-size:13px;color:#aec9dc;overflow-wrap:anywhere}
+#work3 #editor h3:first-child{margin-top:0}
+#work3 .connection{display:block;text-align:left;width:100%;white-space:normal;overflow-wrap:anywhere;padding:12px;margin:6px 0;background:#102033;border:1px solid #21374e;border-radius:12px}
+#work3 .connection:hover{background:#10312f;border-color:#4bd9b9}
+#work3 .connection small,#work3 label small{display:block;margin-top:5px;color:#a7bad1}
+#work3 input:not([type=checkbox]),#work3 select{width:100%;min-width:0;padding:10px;border:1px solid #304866;border-radius:10px;background:#071422;color:#e1efff;margin-top:5px}
+#work3 #buildForm .fields{grid-template-columns:minmax(0,1fr);gap:1px}
+#work3 #buildForm>.between:last-child{position:sticky;bottom:-16px;background:#0b1625;padding:10px 0}
+#work3 #buildForm>.between:last-child button{font-size:13px;padding:10px 8px}
+#studioHint:empty{display:none}
+@media(max-width:840px){
+ #work3{grid-template-columns:minmax(0,1fr)}
+ #stage{height:clamp(340px,46dvh,520px)}
+ #work3 #editor{max-height:none;overflow:visible}
+ #work3 #buildForm>.between:last-child{bottom:0}
+ #work3 #equipmentList{max-height:40dvh}
+ .studioTools{padding:8px 6px;gap:4px;flex-wrap:wrap}
+ .studioTools button,#cam button{font-size:12px;padding:8px 9px}
+}

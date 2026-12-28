@@ -1,29 +1,40 @@
 """Local device identity, history and traffic estimates."""
 
 import re
-from collections import defaultdict
+from collections import defaultdict, Counter
 from .sources import mac_key
 
 RULES = [
+    ("Desktop", 14, r"desktop|workstation|optiplex|thinkcentre|mac.?mini|imac"),
+    ("Speaker", 15, r"speaker|sonos|homepod|echo.?dot|nest.?audio"),
+    ("Switch", 12, r"ethernet.?switch|network.?switch|tl-sg[0-9]+"),
+    ("Access point", 13, r"access.?point|unifi.?ap|omada.?eap"),
     ("Printer", 10, r"printer|laserjet|officejet|deskjet|brother|_ipp"),
     ("Console", 9, r"xbox|playstation|steam.?deck|nintendo|\bps[345]\b"),
     ("Camera", 8, r"camera|ipcam|nvr|onvif|hikvision|reolink|dahua|_rtsp"),
-    ("Tablet", 6, r"tablet|ipad|galaxy.?tab"),
-    ("Streaming box", 5, r"tv.?box|apple.?tv|chromecast|roku|fire.?stick"),
-    ("TV", 4, r"television|smart.?tv|\btv\b|webos"),
+    ("Tablet", 6, r"tablet|ipad|galaxy.?tab|sm-[tx][0-9]|pixel.?tab"),
+    (
+        "Streaming box",
+        5,
+        r"tv.?box|apple.?tv|chromecast|roku|fire.?stick|shield.?tv|set.?top|\bstb\b",
+    ),
+    ("TV", 4, r"television|smart.?tv|\btv\b|webos|bravia|android.?tv|fire.?tv|qled"),
     (
         "Server / VM",
         7,
         r"server|proxmox|hyper.?v|vmware|virtualbox|\bnas\b|synology|truenas",
     ),
     ("Computer", 2, r"desktop|macbook|laptop|thinkpad|notebook|imac|workstation"),
-    ("Phone", 3, r"phone|galaxy|pixel|redmi|android|oneplus"),
+    (
+        "Phone",
+        3,
+        r"phone|galaxy|pixel|redmi|oneplus|samsung.?sm-|sm-[agsmf][0-9]|hotwav|ulefone|oukitel",
+    ),
     (
         "Smart home",
         11,
         r"esp32|esp8266|esphome|shelly|tasmota|tuya|sonoff|smart.?plug|_hap",
     ),
-    ("Access point", 1, r"access.?point|unifi.?ap"),
     ("Network equipment", 0, r"router|mikrotik|ethernet.?switch"),
 ]
 
@@ -36,6 +47,66 @@ def classify(*texts):
             ):
                 return label, asset
     return "Unclassified", 5
+
+
+# Prefix ownership is only a hint. Multi-product vendors require other evidence.
+VENDOR_HINTS = [
+    (r"reolink|hikvision|dahua|axis communications|ezviz", "Camera", 8),
+    (r"espressif|shelly|itead|tuya|sonoff|hangzhou broadlink", "Smart home", 11),
+    (r"roku|shenzhen skyworth digital", "Streaming box", 5),
+    (r"nintendo|sony interactive entertainment", "Console", 9),
+    (r"brother industries|lexmark|zebra technologies", "Printer", 10),
+    (r"synology|qnap|vmware", "Server / VM", 7),
+    (r"\bsonos\b", "Speaker", 15),
+]
+
+
+def infer_model(n, info, attrs, previous, vendor_origin):
+    """Prefer a specific product, then service/class clues, then vendor hints."""
+    if n["confidence"] == "Manual":
+        n["model_reason"] = "Selected in Setup"
+        return
+
+    def choose(kind, asset, confidence, reason):
+        n.update(kind=kind, asset=asset, confidence=confidence, model_reason=reason)
+
+    for label, value in (
+        ("Model", n["model"]),
+        ("Registry model", info.get("model")),
+        ("Reported type", attrs.get("device_type")),
+        ("Device icon", attrs.get("icon")),
+        ("Hostname", n.get("hostname")),
+        ("Device name", n["name"]),
+        ("Registry", info.get("name")),
+    ):
+        kind, icon = classify(value)
+        if kind != "Unclassified":
+            choose(
+                kind,
+                icon,
+                "High" if "model" in label.lower() else "Likely",
+                label + " · " + str(value)[:90],
+            )
+            return
+    for service in n["services"]:
+        kind, icon = classify(service)
+        if kind != "Unclassified":
+            choose(kind, icon, "Likely", "Local service · " + service)
+            return
+    if previous.get("detected"):
+        kind, icon = previous["detected"]
+        choose(kind, icon, "Previous match", "Last observed for this MAC")
+        return
+    for pattern, kind, icon in VENDOR_HINTS:
+        if re.search(pattern, n["vendor"], re.I):
+            choose(kind, icon, "Vendor hint", vendor_origin + " · " + n["vendor"])
+            return
+    choose(
+        "Unclassified",
+        16,
+        "Unknown",
+        "No reliable type match. Choose a model in Setup.",
+    )
 
 
 def medium(n, host):
@@ -104,6 +175,8 @@ def remember(book, n, now, day, names):
         issue=issue,
         rates=[v[0] if v else None for v in n["flow"]["rates"]],
     )
+    if n.get("confidence") in ("High", "Likely"):
+        p["detected"] = [n["kind"], n["asset"]]
     if n.get("vendor"):
         p["vendor"] = n["vendor"]
     return p
@@ -115,6 +188,7 @@ def identify(
     names = {n["id"]: n["name"] for n in nodes}
     byid = {r["id"]: r for r in records}
     byname = defaultdict(list)
+    ip_count = Counter(n["ip"] for n in nodes if n["ip"] and n["status"] == "Online")
     seen = set()
     for n in nodes:
         n["medium"] = "Unknown"
@@ -163,7 +237,11 @@ def identify(
         )
         n["hostname"] = hostname
         n["discovery"] = a.get("source") or n.get("provider")
-        n["services"] = services.get(n["ip"], []) if n["status"] == "Online" else []
+        n["services"] = (
+            services.get(n["ip"], [])
+            if n["status"] == "Online" and ip_count[n["ip"]] == 1
+            else []
+        )
         devices = cfg.get("devices", {})
         opt = devices.get(n["id"], devices.get(n.get("also"), {}))
         if not opt.get("name"):
@@ -177,18 +255,9 @@ def identify(
                 or (hostname or info.get("name") or p.get("name") if generic else None)
                 or n["name"]
             )
-        n["kind"], asset = classify(
-            n["model"], hostname, n["name"], info.get("name"), *n["services"]
-        )
-        n["confidence"] = (
-            "High"
-            if classify(n["model"])[0] != "Unclassified"
-            else "Likely"
-            if n["kind"] != "Unclassified"
-            else "Unknown"
-        )
+        n["confidence"] = "Unknown"
         if "asset" not in opt:
-            n["asset"] = asset
+            n["asset"] = 16
         else:
             n["kind"] = [
                 "Router",
@@ -203,8 +272,21 @@ def identify(
                 "Console",
                 "Printer",
                 "Smart home",
+                "Switch",
+                "Access point",
+                "Desktop",
+                "Speaker",
+                "Generic",
             ][n["asset"]]
             n["confidence"] = "Manual"
+        origin = (
+            "Registry"
+            if info.get("vendor")
+            else "Saved manufacturer"
+            if p.get("vendor")
+            else "MAC vendor"
+        )
+        infer_model(n, info, a, p, origin)
         if not m:
             continue
         seen.add(m)
