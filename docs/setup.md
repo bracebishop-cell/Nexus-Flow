@@ -26,7 +26,7 @@ Open Nexus Flow → Settings. The source cards count the enabled sensor, binary 
 
 ### TP-Link Deco
 
-- Enable node and client trackers. A node availability binary sensor can represent a missing node tracker. For automatic parent links, client and satellite trackers must report their uplink.
+- Enable node and client trackers. A node availability binary sensor can represent a missing node tracker. Active operating mode or mesh total sensors can identify the main Deco. Violet dotted paths represent inferred connections. Confirm physical paths in Device mapping.
 - Enable optional node diagnostics for backhaul speed, maximum speed, CPU, memory, client count and node totals. Radio levels retain their source scale.
 - Matching client MACs appear once. Deco supplies the preferred attachment and client rates. MikroTik supplies additional interface and traffic details. The rates are not added together. A manual uplink overrides association changes.
 - By default, internet status can use the main Deco reading. An independent external probe is preferable if the Deco operates as an access point.
@@ -47,7 +47,7 @@ Clear a source field and save monitoring to restore automatic detection. Existin
 
 Nexus Flow discovers enabled device trackers from supported MikroTik and Deco platforms. Devices with the same MAC are combined, normally preferring Deco association data. Randomised addresses may appear as different clients. Only online/offline style states are interpreted as connectivity. Unknown stays unknown.
 
-In Settings → Device mapping, choose a device or Add another entity. Set the main Deco role first and save. Set satellite Deco roles and verify each parent. Leave the parent on Automatic for roaming clients. Set Unassigned for an uncertain connection. An explicit parent overrides roaming. The main Deco defaults to the gateway. A missing uplink has no line. A dotted line means the uplink is known but the medium is unclear. Give generic clients a recognisable name and icon. Use Hide for devices you don't want displayed. Reset override removes manual settings for the selected entity.
+In Settings → Device mapping, choose a device or Add another entity. Set the main Deco role first and save. Set satellite Deco roles and verify each parent. Leave the parent on Automatic for roaming clients. Set Unassigned for an uncertain connection. An explicit parent overrides roaming. The main Deco defaults to the gateway. Explicitly unassigned devices have no line. A dotted line means the uplink is known but the medium is unclear. Give generic clients a recognisable name and icon. Use Hide for devices you don't want displayed. Reset override removes manual settings for the selected entity.
 
 ## Use the dashboard
 

@@ -98,6 +98,31 @@ def resolve(records, cfg):
             r = fields["online"]
             r["a"].update(mac=m, device_type="deco", device_class="connectivity")
             r["name"] = r.get("device_name") or r["name"]
+    # Only the main Deco owns the active mesh-wide sensors. A tracker
+    # with an explicit master flag takes precedence over this fallback.
+    main_macs = {
+        mac
+        for mac, fields in diagnostics.items()
+        if any(
+            available(fields.get(k))
+            for k in ("operating_mode", "total_down", "total_up")
+        )
+    }
+    for r in rows:
+        if r["source"] != DECO:
+            continue
+        a = r["a"]
+        mac = mac_key(a.get("mac") or r.get("mac"))
+        if r["id"].startswith("device_tracker.") and "online" in diagnostics.get(
+            mac, {}
+        ):
+            # Restored trackers can temporarily lose all their attributes.
+            a["device_type"] = "deco"
+        if mac in main_macs and (
+            r["id"].startswith("device_tracker.") or diagnostics[mac].get("online") is r
+        ):
+            if a.get("master") is None:
+                a.update(master=True, device_type="deco")
     candidates = {}
     active = None
     if len(groups) == 1:
@@ -143,7 +168,7 @@ def resolve(records, cfg):
         r
         for r in rows
         if r["source"] == DECO
-        and r["id"].startswith("device_tracker.")
+        and r["id"].startswith(("device_tracker.", "binary_sensor."))
         and str(r["a"].get("master")).lower() in ("true", "1")
     ]
     main = unique(mains)

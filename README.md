@@ -66,7 +66,7 @@ For manual installation, extract the [latest release source ZIP](https://github.
 
 ## Reading the map
 
-- **Solid lines** show wired connections. **Dashed lines** show Wi-Fi. Dots indicate an unknown connection type. An unassigned device has no uplink line.
+- **Solid lines** show wired connections. **Dashed lines** show Wi-Fi. Dots indicate an unknown connection type. Violet dotted lines are logical paths to the main Deco or single gateway when tracker data is missing. Select Unassigned to hide a path.
 - **Moving particles** show link traffic using reported rates or downstream estimates. A quiet link may have no rate data. Select the device to check.
 - **Unknown** means a reading is missing or cannot be interpreted. The health percentage excludes unknown checks, so review the coverage beside it.
 - **Optional alerts** group affected devices under a failed upstream node. After two minutes offline, Home Assistant displays a persistent notification.
@@ -95,4 +95,4 @@ If a node subtotal is missing, Nexus Flow falls back to known clients. Check eac
 
 The link chart keeps up to 60 minute samples in memory for the first 256 devices and resets on restart. Peaks are sampled. Rankings use the combined reported rates of online tracked clients, including other map pages. Enable client trackers in your source integration to see names.
 
-**Testing** · Version 0.3.0 was tested with simulated entities on Home Assistant Core 2026.2.3. Live hardware and the iOS companion app still need verification.
+**Testing** · Version 0.3.1 was tested with simulated entities on Home Assistant Core 2026.2.3. Live hardware and the iOS companion app still need verification.

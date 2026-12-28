@@ -1,5 +1,9 @@
 # Release notes
 
+## [0.3.1](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.3.1)
+
+Restore map links on status-only Deco networks. Identify the main node from mesh sensors, label inferred paths and separate reported client counts from tracker availability.
+
 ## [0.3.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.3.0)
 
 Added directional traffic calculations, dedicated port mappings, interactive links, hourly charts, sampled peaks, load indicators and client rankings.

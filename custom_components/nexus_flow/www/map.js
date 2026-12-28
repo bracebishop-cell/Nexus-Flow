@@ -188,7 +188,9 @@ function display() {
         score = known.length ? Math.round(100 * known.filter(v => v === 'Online').length / known.length) : null
     $('score').textContent = 'Health ' + (score === null ? '—' : score + '%') + ' · ' + known.length + '/' + checks.length + ' checks available'
     $('health').textContent = 'Internet · ' + m.internet + '   /   Router · ' + all[0].status
-    $('stats').textContent = nets.slice(1).filter(n => n.status === 'Online').length + '/' + (nets.length - 1) + ' Decos online · ' + clients.filter(n => n.status === 'Online').length + '/' + clients.length + ' clients online · ↓ ' + fmt(m.download) + '  ↑ ' + fmt(m.upload)
+    const counts=nets.slice(1).map(n=>n.reported_clients?.[0])
+    const meshCount=counts.length && counts.every(Number.isFinite)?counts.reduce((a,b)=>a+b,0):null
+    $('stats').textContent = nets.slice(1).filter(n => n.status === 'Online').length + '/' + (nets.length - 1) + ' Decos online · ' + clients.filter(n => n.status === 'Online').length + '/' + clients.length + ' trackers online' + (meshCount==null?'':' · '+meshCount+' Deco clients') + ' · WAN ↓ ' + fmt(m.download) + '  ↑ ' + fmt(m.upload)
     $('info').textContent = all.length === 1 ? 'No trackers detected. Add them in Settings.' : all.slice(1).filter(n => !n.parent).length + ' unassigned uplinks'
     if (openId) showCard()
     if (tab !== 'Settings' && tab !== 'Map') other()
@@ -263,7 +265,7 @@ function autoHint(key){
 function settings() {
     rev = db.revision
     let config = db.cfg
-    $('extra').innerHTML = sourcePanel()+'<h2>Source mappings</h2><p>Leave a field empty for automatic selection. Your selections take priority. Select an external reachability sensor for an independent internet check.</p><datalist id=entities>' + cat.map(r => '<option value="' + esc(r[0]) + '">' + esc(r[1] + ' · ' + r[2] + ' · ' + r[4]) + '</option>').join('') + '</datalist><div class=fields>' + keys.map((k, j) => '<label>' + titles[j] + '<input list=entities id=m' + j + ' value="' + esc(config.map[k]) + '" placeholder="' + esc(autoHint(k)) + '"><small>'+esc(config.map[k]?'Manual override':autoHint(k))+'</small></label>').join('') + '</div><p><label><input type=checkbox id=alerts ' + (config.alerts ? 'checked' : '') + '> Home Assistant notifications for infrastructure and critical devices offline for two minutes</label></p><button onclick="saveMetrics()">Save monitoring</button><h2>Device mapping</h2><p>Choose a tracker below or enter a connectivity entity. Assign the main Deco first, then satellites and clients. Unassigned links have no line.</p><select id=existing onchange="editDevice(this.value)">' + options([...db.nodes.map(n => [n.id, n.name + ' · ' + n.role]), ...Object.keys(config.devices).filter(k => !db.nodes.some(n => n.id === k)).map(k => [k, k + ' · override']), ['', 'Add another entity…']], openId || 'gateway') + '</select><div id=form></div>'
+    $('extra').innerHTML = sourcePanel()+'<h2>Source mappings</h2><p>Leave a field empty for automatic selection. Your selections take priority. Select an external reachability sensor for an independent internet check.</p><datalist id=entities>' + cat.map(r => '<option value="' + esc(r[0]) + '">' + esc(r[1] + ' · ' + r[2] + ' · ' + r[4]) + '</option>').join('') + '</datalist><div class=fields>' + keys.map((k, j) => '<label>' + titles[j] + '<input list=entities id=m' + j + ' value="' + esc(config.map[k]) + '" placeholder="' + esc(autoHint(k)) + '"><small>'+esc(config.map[k]?'Manual override':autoHint(k))+'</small></label>').join('') + '</div><p><label><input type=checkbox id=alerts ' + (config.alerts ? 'checked' : '') + '> Home Assistant notifications for infrastructure and critical devices offline for two minutes</label></p><button onclick="saveMetrics()">Save monitoring</button><h2>Device mapping</h2><p>Choose a tracker below or enter a connectivity entity. Assign the main Deco first, then satellites and clients. Dotted violet lines show inferred paths. Select Unassigned to hide a link.</p><select id=existing onchange="editDevice(this.value)">' + options([...db.nodes.map(n => [n.id, n.name + ' · ' + n.role]), ...Object.keys(config.devices).filter(k => !db.nodes.some(n => n.id === k)).map(k => [k, k + ' · override']), ['', 'Add another entity…']], openId || 'gateway') + '</select><div id=form></div>'
     editDevice($('existing').value)
 }
 
@@ -668,11 +670,12 @@ function frame(now) {
             hot = rates.some(v => v && v[0] > 10)
         edges.push({i,Q})
         let focus = route.includes(i),
-            col = off(i) ? red : nodes[i].flow?.load >= 80 ? '#ffad68' : focus ? '#ffe59a' : hot ? aqua : '#64c9d0'
+            col = off(i) ? red : nodes[i].flow?.load >= 80 ? '#ffad68' : focus ? '#ffe59a' : nodes[i].inferred ? '#baabff' : hot ? aqua : '#64c9d0'
         path(Q, null, col + '30', focus ? 12 : 8);
-        if (/wifi|wireless|ghz|2[._]4g|5g|wlan/i.test(nodes[i].link)) ctx.setLineDash([8, 5]);
+        if (nodes[i].inferred) ctx.setLineDash([4, 5]);
+        else if (/wifi|wireless|ghz|2[._]4g|5g|wlan/i.test(nodes[i].link)) ctx.setLineDash([8, 5]);
         else if (!/ether|wired|lan/i.test(nodes[i].link)) ctx.setLineDash([2, 5]);
-        path(Q, null, col, focus ? 4 : hot ? 3.4 : 2.2);
+        path(Q, null, col, focus ? 4 : hot ? 3.4 : 3);
         ctx.setLineDash([])
         if (nodes[i].status !== 'Online' || nodes[u].status === 'Offline') return
         for (let j = 0; j < 2; j++) {
@@ -683,8 +686,8 @@ function frame(now) {
                 let t = (time / (rate > 10 ? 1.5 : 3.2 + j) + z / count + i * .19) % 1,
                     p = at(j ? 1 - t : t),
                     c = j ? blue : aqua;
-                dot(p, 6, c + '44');
-                dot(p, 2.7, c)
+                dot(p, 8, c + '55');
+                dot(p, 3.8, c)
             }
         }
     })
@@ -860,11 +863,13 @@ function trafficCard(n) {
         }
         stats+='<div style="color:'+colors[i]+'"><small>'+(i?'↑ Upload':'↓ Download')+'</small><br><b>'+esc(fmt(f.rates[i]))+'</b><br><small>'+esc(f.sources[i])+'<br>Peak '+(peak===null?'—':peak+' Mbps')+'</small></div>'
     }
+    const note=n.inferred?'<p style="color:#baabff">'+esc(n.inferred)+'</p>':''
+    const idle=!f.rates.some(v=>v?.[0]>0)?'<p>'+(f.rates.every(Boolean)?'Idle · both rates are zero':'No positive rate · check traffic sensors')+'</p>':''
     const top=f.top.map(id=>db.nodes.findIndex(x=>x.id===id)).filter(i=>i>=0).map(i=>{
         const x=db.nodes[i],r=x.flow.rates
         return '<button style="width:100%;text-align:left;margin-top:4px" onclick="jump('+i+')">'+esc(x.name)+'<br><small>↓ '+esc(fmt(r[0]))+' · ↑ '+esc(fmt(r[1]))+'</small></button>'
     }).join('')
-    el.innerHTML='<b>'+esc(title)+'</b><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0">'+stats+'</div>'+
+    el.innerHTML='<b>'+esc(title)+'</b>'+note+idle+'<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0">'+stats+'</div>'+
         (graph?'<svg viewBox="0 0 260 68" width="100%" style="background:#071421;border-radius:8px" aria-label="Sampled Mbps over the last hour">'+graph+'</svg><small>60 min ago <span style="float:right">Now</span></small>':'<small>Waiting for traffic samples</small>')+
         (f.load!=null?'<p style="color:'+(f.load>=80?'#ffbb76':'inherit')+'">'+f.load+'% of negotiated rate'+(f.load>=80?' · High load':'')+'</p>':'')+
         (n.role==='client'?'':'<p>'+f.tracked+' tracked downstream clients</p>')+

@@ -291,3 +291,71 @@ class TrafficTests(unittest.TestCase):
         nodes[1]["parent"] = "other"
         h.attach(nodes, 7199)
         self.assertFalse(nodes[1]["flow"]["history"])
+
+
+class SensorOnlyMesh(unittest.TestCase):
+    def setUp(self):
+        self.rows = []
+        for i in range(4):
+            mac = f"AA:00:00:00:00:{i:02X}"
+            fields = {"online": "on", "down": 125}
+            if not i:
+                fields.update(operating_mode="AP", total_down=500, internet_online="on")
+            for key, value in fields.items():
+                domain = "binary_sensor" if "online" in key else "sensor"
+                self.rows.append(
+                    dict(
+                        id=f"{domain}.node{i}_{key}",
+                        uid=mac + "_" + key,
+                        name=f"Node {i}",
+                        source="tplink_deco",
+                        state=value,
+                        last=0,
+                        a={"unit_of_measurement": "kB/s"},
+                    )
+                )
+
+    def test_four_links(self):
+        nodes, m = build(self.rows, {})
+        self.assertEqual(m["internet"], "Online")
+        self.assertEqual(
+            [n["parent"] for n in nodes],
+            ["", "gateway"] + ["binary_sensor.node0_online"] * 3,
+        )
+        self.assertEqual(nodes[1]["flow"]["rates"][0], [4, "Mbps"])
+        self.assertTrue(all(n.get("inferred") for n in nodes[2:]))
+
+    def test_manual_parent_and_unassigned(self):
+        nodes, _ = build(
+            self.rows,
+            {
+                "devices": {
+                    "binary_sensor.node1_online": {"parent": "none"},
+                    "binary_sensor.node2_online": {
+                        "parent": "binary_sensor.node3_online"
+                    },
+                }
+            },
+        )
+        nodes = sorted(nodes[1:], key=lambda n: n["id"])
+        self.assertEqual(nodes[1]["parent"], "")
+        self.assertEqual(nodes[2]["parent"], nodes[3]["id"])
+        self.assertNotIn("inferred", nodes[2])
+
+    def test_restored_tracker(self):
+        self.rows.append(
+            dict(
+                id="device_tracker.restored",
+                uid="AA:00:00:00:00:03",
+                name="Restored",
+                source="tplink_deco",
+                state="unavailable",
+                last=0,
+                a={},
+            )
+        )
+        nodes, _ = build(self.rows, {})
+        self.assertEqual(len(nodes), 5)
+        self.assertEqual(nodes[-1]["role"], "deco")
+        self.assertEqual(nodes[-1]["status"], "Online")
+        self.assertTrue(nodes[-1]["parent"])

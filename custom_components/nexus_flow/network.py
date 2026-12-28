@@ -324,6 +324,10 @@ def build(records, cfg):
                 aliases.setdefault(v, set()).add(key)
         if d["entity"]:
             aliases.setdefault(norm(d["entity"].split(".")[-1]), set()).add(key)
+    roots = {}
+    for node in devices[1:]:
+        if node["role"] == "main":
+            roots.setdefault(byid[node["id"]].get("entry", ""), []).append(node["id"])
     for d in devices[1:]:
         p = overrides.get(d["id"], overrides.get(d.get("also"), {})).get("parent", "")
         ids = aliases.get(norm(d["hint"]), set()) - {d["id"]}
@@ -339,6 +343,15 @@ def build(records, cfg):
             d["evidence"] = "Logical gateway link · intermediate switches unknown"
         if not p and d["role"] == "main":
             p = "gateway"
+        if not p and d["role"] == "deco" and not d["hint"]:
+            row = byid[d["id"]]
+            mains = roots.get(row.get("entry", ""), [])
+            if len(mains) == 1:
+                p = mains[0]
+                d["inferred"] = "Logical mesh path · physical uplink unknown"
+            elif not mains and metrics["sources"]["routerCount"] == 1:
+                p = "gateway"
+                d["inferred"] = "Logical gateway path · main Deco unknown"
         d["parent"] = p if p in network and p != d["id"] else ""
     for d in devices:
         visited = {d["id"]}
