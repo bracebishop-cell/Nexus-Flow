@@ -8,6 +8,7 @@ from .traffic import calculate
 from .sources import enrich, mac_key, resolve
 
 SOURCES = {
+    "routeros_local",
     "mikrotik_extended",
     "mikrotik_router",
     "mikrotik",
@@ -88,7 +89,7 @@ def metric(rec, rate=False):
     return [round(n, 3), unit]
 
 
-def build(records, cfg):
+def build(records, cfg, hosts=None):
     records, mappings, report, ctx = resolve(records, cfg)
     byid = {r["id"]: r for r in records}
     overrides = cfg.get("devices", {})
@@ -358,8 +359,11 @@ def build(records, cfg):
         if (
             not p
             and d["role"] == "client"
-            and byid[d["id"]]["source"] == "mikrotik_extended"
-            and metrics["sources"]["routerCount"] == 1
+            and byid[d["id"]]["source"] in ("mikrotik_extended", "routeros_local")
+            and (
+                metrics["sources"]["routerCount"] == 1
+                or byid[d["id"]]["source"] == "routeros_local"
+            )
         ):
             p = "gateway"
             d["evidence"] = "Logical gateway link · intermediate switches unknown"
@@ -371,7 +375,10 @@ def build(records, cfg):
             if len(mains) == 1:
                 p = mains[0]
                 d["inferred"] = "Logical mesh path · physical uplink unknown"
-            elif not mains and metrics["sources"]["routerCount"] == 1:
+            elif not mains and (
+                metrics["sources"]["routerCount"] == 1
+                or byid[d["id"]]["source"] == "routeros_local"
+            ):
                 p = "gateway"
                 d["inferred"] = "Logical gateway path · main Deco unknown"
         d["parent"] = p if p in network and p != d["id"] else ""
@@ -385,5 +392,15 @@ def build(records, cfg):
             visited.add(p)
             p = network[p]["parent"]
     enrich(devices, metrics, ctx, byid, mappings, metric, online, first)
+    for d in devices[1:]:
+        r = byid[d.get("also", d["id"])]
+        d["ccq"] = r["a"].get("tx_ccq")
+        host = (hosts or {}).get(mac_key(d["mac"]), {})
+        if d["role"] == "client" and d["status"] == "Unknown" and host.get("online"):
+            d["status"] = "Online"
+        if host.get("signal") is not None:
+            d["router_signal"] = host["signal"]
+        if host.get("ccq") is not None:
+            d["ccq"] = host["ccq"]
     calculate(devices, metrics, overrides, byid, metric)
     return devices, metrics

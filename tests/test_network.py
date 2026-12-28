@@ -439,3 +439,127 @@ class WanAddressTests(unittest.TestCase):
 
         for bad in ("not an address", "127.0.0.1", "0.0.0.0", "::", "fe80::1"):
             self.assertFalse(wan_address(bad))
+
+
+from nf_test.health import Health
+from nf_test.profiles import classify, identify
+from nf_test.router import normalize, append_hosts, read_tables
+
+
+class DeviceTests(unittest.TestCase):
+    def test_link_counters(self):
+        health = Health()
+        devices, metrics = build([row("phone", "02:00:00:00:00:01")], {})
+        cfg = {"devices": {"device_tracker.phone": {"health_port": "ether3"}}}
+
+        def sample(t, count, up="on", mapping=cfg):
+            records = [
+                mk("rx-error-ether3", count),
+                mk("interface-connection-ether3", up),
+            ]
+            health.assess(devices, metrics, mapping, records, {}, t, True)
+            return devices[-1]["health"]
+
+        self.assertEqual(sample(1, 415)["grade"], "OK")
+        self.assertEqual(sample(16, 420)["issues"], ["5 new errors"])
+        self.assertEqual(sample(31, 421, mapping={})["grade"], "Unknown")
+        self.assertEqual(sample(46, 0, "off")["grade"], "Down")
+        self.assertEqual(sample(61, 0)["grade"], "Warning")
+        self.assertEqual(sample(362, 0)["grade"], "OK")
+
+    def test_signal(self):
+        nodes, metrics = build([row("mobile", "02:00:00:00:00:01")], {})
+        health = Health()
+        for signal, grade in [
+            ("-81 dBm", "Warning"),
+            (-52, "OK"),
+            ("unknown", "Unknown"),
+        ]:
+            nodes[-1]["signal"] = signal
+            health.assess(
+                nodes,
+                metrics,
+                {},
+                [],
+                {"ports": [{"name": "ether2", "rx-drop": ""}]},
+                10,
+                True,
+            )
+            self.assertEqual(nodes[-1]["health"]["grade"], grade)
+
+    def test_reader(self):
+        mac = "00:15:5D:00:00:01"
+
+        def api(path, **args):
+            self.assertTrue(path.endswith("/print"))
+            self.assertEqual(list(args), [".proplist"])
+            if "wireless" in path:
+                raise ValueError()
+            if "lease" in path:
+                return [{"mac-address": mac, "status": "bound", "host-name": "laptop"}]
+            if "bridge" in path:
+                return [
+                    {"mac-address": mac, "on-interface": "ether2"},
+                    {"mac-address": "00:15:5D:00:00:02", "local": True},
+                ]
+            return []
+
+        tables = read_tables(api, ValueError)
+        self.assertEqual(len(tables), 5)
+        hosts = normalize(tables)
+        self.assertEqual(len(hosts), 1)
+        self.assertEqual(hosts["00155d000001"]["bridge_port"], "ether2")
+        rows = []
+        append_hosts(rows, hosts)
+        nodes, _ = build(rows, {})
+        self.assertEqual(nodes[-1]["status"], "Unknown")
+        self.assertEqual(nodes[-1]["name"], "laptop")
+        tables["wifi"] = [{"mac-address": mac, "interface": "wifi1", "signal": -50}]
+        self.assertTrue(normalize(tables)["00155d000001"]["online"])
+        rows = [row("local", mac)]
+        append_hosts(rows, hosts)
+        self.assertEqual(len(rows), 1)
+
+    def test_memory(self):
+        rows = [
+            row("den", "02:00:00:00:00:03", master=True, device_type="deco"),
+            row("office", "02:00:00:00:00:04", master=False, device_type="deco"),
+            row("Galaxy-A07", "02:00:00:00:00:01", connection_type="band5"),
+            row("second", "02:00:00:00:00:02", connection_type="wired"),
+        ]
+        nodes, metrics = build(rows, {})
+        a, b = [n for n in nodes if n["role"] == "client"]
+        b["name"] = a["name"]
+        book = {}
+
+        def sample(t):
+            Health().assess(nodes, metrics, {}, rows, {}, t, True)
+            identify(
+                nodes,
+                rows,
+                {},
+                {},
+                {},
+                lambda _: self.fail("private OUI"),
+                {},
+                book,
+                "2026-01-01",
+                t,
+                True,
+            )
+
+        a["parent"] = "device_tracker.den"
+        a["flow"]["rates"] = [[8, "Mbps"], None]
+        sample(100)
+        self.assertEqual(a["medium"], "Wi-Fi")
+        self.assertEqual(b["medium"], "Ethernet")
+        self.assertEqual(a["kind"], "Phone")
+        self.assertEqual(a["similar"][0]["mac"], b["mac"])
+        a["parent"] = "device_tracker.office"
+        a["ip"] = "192.0.2.10"
+        sample(115)
+        sample(250)
+        self.assertEqual(a["profile"]["today"][0], 15)
+        self.assertEqual(a["profile"]["since"], 250)
+        self.assertTrue(any("Moved" in x for _, x in a["profile"]["history"]))
+        self.assertEqual(classify("Office._ipp._tcp")[0], "Printer")

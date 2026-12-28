@@ -1,0 +1,156 @@
+"""Optional local RouterOS API-SSL reader. No writes or remote commands."""
+
+from functools import partial
+import ssl
+
+from .sources import mac_key
+
+TABLES = {
+    "leases": (
+        "/ip/dhcp-server/lease/print",
+        "mac-address,address,host-name,status,expires-after,last-seen,server,disabled",
+    ),
+    "arp": ("/ip/arp/print", "mac-address,address,interface,status,complete,disabled"),
+    "bridge": (
+        "/interface/bridge/host/print",
+        "mac-address,on-interface,bridge,local,vid",
+    ),
+    "wifi": (
+        "/interface/wifi/registration-table/print",
+        "mac-address,interface,signal,tx-rate,rx-rate,uptime",
+    ),
+    "wireless": (
+        "/interface/wireless/registration-table/print",
+        "mac-address,interface,signal-strength,tx-ccq,tx-rate,rx-rate,uptime",
+    ),
+    "ports": (
+        "/interface/print",
+        "name,default-name,running,type,rx-error,tx-error,rx-drop,tx-drop,mac-address",
+    ),
+}
+
+
+def read_tables(api, trap):
+    result = {}
+    for name, (path, fields) in TABLES.items():
+        try:
+            result[name] = list(api(path, **{".proplist": fields}))
+        except trap:
+            continue
+    if not result:
+        raise ValueError("No readable tables")
+    return result
+
+
+def fetch(options):
+    from librouteros import connect
+    from librouteros.exceptions import TrapError, MultiTrapError
+
+    host = options["host"]
+    ctx = ssl.create_default_context()
+    api = connect(
+        host,
+        options["username"],
+        options["password"],
+        port=options["port"],
+        timeout=5,
+        encoding="utf-8",
+        ssl_wrapper=partial(ctx.wrap_socket, server_hostname=host),
+    )
+    try:
+        return read_tables(api, (TrapError, MultiTrapError))
+    finally:
+        api.close()
+
+
+def yes(v):
+    return str(v).lower() in ("true", "yes", "1", "on")
+
+
+def normalize(tables):
+    hosts = {}
+    own = {mac_key(r.get("mac-address")) for r in tables.get("ports", [])}
+    for group in ("leases", "arp", "bridge", "wifi", "wireless"):
+        for r in tables.get(group, []):
+            mac = mac_key(r.get("mac-address"))
+            if (
+                not mac
+                or mac in own
+                or yes(r.get("local"))
+                or yes(r.get("disabled"))
+                or int(mac[:2], 16) & 1
+            ):
+                continue
+            if group == "leases" and r.get("status") != "bound":
+                continue
+            if group == "arp" and r.get("status") in ("failed", "incomplete"):
+                continue
+            h = hosts.setdefault(mac, {"sources": []})
+            if group not in h["sources"]:
+                h["sources"].append(group)
+            if group == "leases":
+                h.update(
+                    hostname=r.get("host-name"),
+                    ip=r.get("address"),
+                    lease=r.get("expires-after"),
+                    dhcp_server=r.get("server"),
+                    lease_seen=r.get("last-seen"),
+                )
+            if group == "arp":
+                if not h.get("ip"):
+                    h["ip"] = r.get("address")
+                h.update(arp=r.get("status"), arp_interface=r.get("interface"))
+                if r.get("status") == "reachable":
+                    h["online"] = True
+            if group == "bridge":
+                port = r.get("on-interface")
+                if port and "bridge_port" in h and h["bridge_port"] != port:
+                    h["bridge_port"] = ""
+                elif port:
+                    h["bridge_port"] = port
+                h.update(bridge=r.get("bridge"), vlan=r.get("vid"))
+            if group in ("wifi", "wireless"):
+                h.update(
+                    wifi=r.get("interface"),
+                    signal=r.get("signal") or r.get("signal-strength"),
+                    ccq=r.get("tx-ccq"),
+                    rx=r.get("rx-rate"),
+                    tx=r.get("tx-rate"),
+                    uptime=r.get("uptime"),
+                    online=True,
+                )
+    return hosts
+
+
+def append_hosts(rows, hosts):
+    existing = {
+        mac_key(
+            r["a"].get("mac")
+            or r["a"].get("mac_address")
+            or r.get("mac")
+            or r.get("uid")
+        )
+        for r in rows
+        if r["id"].startswith(("device_tracker.", "deco_client."))
+        and r["source"]
+        in ("mikrotik_extended", "tplink_deco", "mikrotik_router", "mikrotik")
+    }
+    for mac, h in hosts.items():
+        if mac in existing:
+            continue
+        rows.append(
+            dict(
+                id="router_client." + mac,
+                source="routeros_local",
+                virtual=True,
+                uid=mac,
+                name=h.get("hostname") or h.get("ip") or mac,
+                last=None,
+                state="home" if h.get("online") else "unknown",
+                a={
+                    "mac": mac,
+                    "ip": h.get("ip"),
+                    "interface": h.get("wifi") or h.get("bridge_port"),
+                },
+            )
+        )

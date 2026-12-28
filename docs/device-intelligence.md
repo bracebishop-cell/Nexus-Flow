@@ -1,0 +1,49 @@
+# Device profiles and link health
+
+## Find a problem
+
+Open **More → Links**. Links marked Down or Warning appear first. Tap a row for the device, its upstream connection, available measurements and recent history. The router row covers the ISP path. **Router interfaces** shows port totals, including unmapped ports. An unplugged spare port can show Down.
+
+On Overview, use **Filter → Connection** to isolate Wi-Fi, Ethernet, unknown connections or clients with link warnings and down links. Combine this with Active for clients transferring data. Leave status on All to catch silent or disconnected clients. Equipment stays visible. The full Links list remains independent of client filters.
+
+| Map cue | Meaning |
+| --- | --- |
+| Blue dashed line and radio icon | Wi-Fi |
+| Mint solid line and plug icon | Ethernet |
+| Grey dots | Medium unknown |
+| Violet dotted line | Inferred path |
+| Amber line | Check the measurements |
+| Red line | Offline device or down link |
+
+Selected paths are highlighted. A router-side Ethernet port can lead to another access point. Prefer the association reported by Deco for the final wireless hop. A bridge entry alone cannot identify a downstream radio. An unknown medium stays unlabelled.
+
+## Get useful readings
+
+1. In **Settings → Devices & services → MikroTik Extended → Configure**, choose **Custom**. Keep **Interface entities** and **Port traffic sensors** enabled. Enable **Port tracker sensors** and **Port error counters**.
+2. Under **Settings → Devices & services → Entities**, include disabled entities and check the relevant ports. Enable RX and TX errors and drops if needed. Check that the entities report numbers. **Track network devices** adds client identities and can create many entities. Port control switches are unnecessary.
+3. In Nexus Flow, open **Settings → Device mapping**. For a dedicated wired uplink, select its **Link health interface** and save. Automatic uses the detected WAN for the router or an unambiguous mapped port traffic sensor for a device. Keep shared uplinks on the upstream equipment. Mapping the same port to every phone would repeat a shared fault on every client.
+4. For Wi-Fi, enable client tracking and any available signal readings in the integration serving that radio. MikroTik cannot supply individual signal readings for clients on a separate Deco radio. If only a connection band is available, the map can show Wi-Fi while health stays Unknown.
+
+## How health is evaluated
+
+The first counter sample sets a baseline. A counter decrease resets it. Increases in errors or drops and port state changes stay flagged for five minutes. The latest increase of each type is shown. Check both ends of a cable for recurring errors. Drops can occur during congestion. Neither measurement proves the cause.
+
+Warnings also cover signal at or below −75 dBm, TX quality below 60%, estimated load at or above 80% of known capacity, WAN loss above 2% and WAN latency above 100 ms. These thresholds are diagnostic hints. WAN measurements apply only to the router path. There are no per-client ping probes.
+
+**OK** covers only listed measurements. **Unknown** means none are usable. **Offline** describes a device state. **Down** reflects a down port or offline internet path. Check **More → Events** for changes. Existing offline notifications remain separate.
+
+## Device identity and history
+
+Open a client to inspect available hostname, manufacturer, model, firmware, services, addresses and connection details. The integration uses current Home Assistant entities, the device registry, cached mDNS services and an offline MAC vendor database. Locally administered addresses skip vendor lookup. Models, names and services suggest categories. Correct the name or icon with **Edit device mapping**.
+
+Profiles are keyed by MAC. A private address change may create a new profile. Review similar names in the details panel. Marking a match records your decision and keeps the two traffic histories separate. The device list includes previously seen clients under an unfiltered All view.
+
+Nexus Flow samples presence and traffic every 15 seconds. Online duration starts from observed presence. Daily transfer estimates integrate consecutive Mbps samples and skip missing readings, intervals longer than 60 seconds and day boundaries. Profiles keep up to 14 daily estimates and 40 changes including IP, uplink, status and alert changes. Absent profiles expire after 90 days or sooner under the 1,024-profile limit. Local settings, addresses and history are part of Home Assistant storage. Protect backups accordingly.
+
+## Optional direct MikroTik reader
+
+Existing setups can continue using Home Assistant entities alone. For extra evidence, go to **Settings → Devices & services → Nexus Flow → Configure**. Use a dedicated account with read and API access only. The reader requires API-SSL, defaults to port 8729 and verifies the certificate against the Home Assistant environment's trust store. Use a matching hostname. Restrict access to Home Assistant on the trusted LAN. Keep the option off if those requirements cannot be met.
+
+Enter credentials only in Home Assistant. They are saved in the integration's config entry. Turning the option off and submitting clears the connection options. Existing backups may retain earlier values.
+
+Every 45 seconds the reader requests selected fields from DHCP leases, ARP, bridge hosts, Wi-Fi and legacy wireless registrations and interfaces. Unsupported tables are skipped. No router settings are written. A bound lease alone does not establish presence. Reachable ARP or a live registration can provide positive evidence. A failed read clears the direct snapshot and leaves Home Assistant sources available.

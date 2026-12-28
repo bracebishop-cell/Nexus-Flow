@@ -1,1 +1,34 @@
-{"title":"Nexus Flow","config":{"step":{"user":{"title":"Nexus Flow","description":"Create the admin network dashboard using existing Home Assistant entities. Open Nexus Flow in the sidebar to review mappings."}},"abort":{"already_configured":"Nexus Flow is already configured."}}}
+{
+  "title": "Nexus Flow",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Nexus Flow",
+        "description": "Create the admin network dashboard using existing Home Assistant entities. Open Nexus Flow in the sidebar to review mappings."
+      }
+    },
+    "abort": {
+      "already_configured": "Nexus Flow is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optional RouterOS connection",
+        "description": "Use a dedicated read-only API account and a trusted API-SSL certificate matching the host. Enter the password each time you save. Turn off to forget these credentials and keep using Home Assistant entities.",
+        "data": {
+          "enabled": "Read RouterOS directly",
+          "host": "Router host or IP",
+          "port": "API-SSL port",
+          "username": "Username",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "required": "Enter the router host, username and password.",
+      "certificate": "The certificate is untrusted or does not match the host.",
+      "cannot_connect": "Check the API-SSL endpoint, read permissions and login."
+    }
+  }
+}

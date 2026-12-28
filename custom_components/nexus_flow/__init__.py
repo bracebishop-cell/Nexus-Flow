@@ -1,5 +1,9 @@
 """Nexus Flow admin dashboard."""
 
+import aiooui
+from homeassistant.util import dt as dt_util
+from . import router, discovery, profiles
+from .health import Health
 from datetime import timedelta
 from pathlib import Path
 from time import time
@@ -41,9 +45,10 @@ DEVICE = vol.Schema(
         vol.Optional("name"): vol.All(str, vol.Length(max=90)),
         vol.Optional("role"): vol.In(["", "main", "deco", "client", "ignore"]),
         vol.Optional("parent"): str,
-        vol.Optional("asset"): vol.All(int, vol.Range(min=0, max=8)),
+        vol.Optional("asset"): vol.All(int, vol.Range(min=0, max=11)),
         vol.Optional("url"): str,
         vol.Optional("critical"): bool,
+        vol.Optional("health_port"): str,
         vol.Optional("down_sensor"): str,
         vol.Optional("up_sensor"): str,
     }
@@ -53,6 +58,7 @@ SETTINGS = vol.Schema(
         vol.Optional("map"): {vol.In(KEYS): str},
         vol.Optional("devices"): {str: DEVICE},
         vol.Optional("alerts"): bool,
+        vol.Optional("reviews"): {str: vol.In(["same", "different"])},
         vol.Optional("isp_name"): vol.All(str, vol.Length(max=64)),
         vol.Optional("wan_ip"): vol.All(str, vol.Length(max=64)),
     }
@@ -109,12 +115,87 @@ class Monitor:
         self.last_sample = 0
         self.links = LinkHistory()
         self.last_saved = 0
+        self.health = Health()
+        self.tables = {}
+        self.router_state = "Disabled"
+        self.polling = False
+        self.services = {}
+        self.registry = {}
+        self.last_discovery = 0
 
-    def capture(self, catalog=False):
+    async def poll(self, unused=None):
+        if self.polling:
+            return
+        self.polling = True
+        try:
+            self.tables = await self.hass.async_add_executor_job(
+                router.fetch, self.options
+            )
+            self.router_state = "Connected"
+        except Exception:
+            self.tables = {}
+            self.router_state = "Unavailable"
+        finally:
+            self.polling = False
+
+    def capture(self, catalog=False, commit=False):
         rows = records(self.hass)
         cfg = self.data["cfg"]
-        nodes, metrics = build(rows, cfg)
-        result = {"nodes": nodes, "metrics": metrics, **self.data}
+        now = int(time())
+        hosts = router.normalize(self.tables)
+        router.append_hosts(rows, hosts)
+        book = self.data.setdefault("profiles", {})
+        # Carry user assignments to a replacement tracker only for a matching MAC.
+        overrides = cfg.get("devices", {}).copy()
+        from .sources import mac_key
+
+        for row in rows:
+            if not (row["id"].startswith("device_tracker.") or row.get("virtual")):
+                continue
+            mac = mac_key(
+                row["a"].get("mac")
+                or row["a"].get("mac_address")
+                or row.get("mac")
+                or row.get("uid")
+            )
+            if (
+                mac
+                and mac in book
+                and (prev := book[mac].get("entity"))
+                and prev in overrides
+            ):
+                overrides.setdefault(row["id"], overrides[prev])
+        effective = dict(cfg, devices=overrides)
+        nodes, metrics = build(rows, effective, hosts)
+        if now - self.last_discovery >= 30:
+            self.registry = discovery.registry_info(dr.async_get(self.hass))
+            self.services = discovery.cached_services(self.hass)
+            self.last_discovery = now
+        self.health.assess(nodes, metrics, effective, rows, self.tables, now, commit)
+        metrics["archive"] = profiles.identify(
+            nodes,
+            rows,
+            hosts,
+            self.registry,
+            self.services,
+            aiooui.get_vendor,
+            effective,
+            book,
+            dt_util.now().date().isoformat(),
+            now,
+            commit,
+        )
+        if commit:
+            for n in nodes:
+                mac = mac_key(n["mac"])
+                if mac in book and n["id"] in cfg.get("devices", {}):
+                    book[mac]["entity"] = n["id"]
+        metrics["direct"] = {"status": self.router_state, "tables": list(self.tables)}
+        result = {
+            "nodes": nodes,
+            "metrics": metrics,
+            **{k: v for k, v in self.data.items() if k != "profiles"},
+        }
         if catalog:
             result["catalog"] = [
                 [
@@ -131,7 +212,7 @@ class Monitor:
     @callback
     def tick(self, unused=None):
         now = int(time())
-        res = self.capture()
+        res = self.capture(commit=True)
         nodes = res["nodes"]
         metrics = res["metrics"]
         events = self.data["events"]
@@ -157,6 +238,24 @@ class Monitor:
                     reason = "Moved to " + current[n["parent"]]["name"]
             elif self.old and n.get("role") == "client":
                 reason = "New device"
+            grade = n.get("health", {}).get("grade")
+            if (
+                grade in ("Warning", "Down")
+                and old
+                and old.get("health", {}).get("grade") != grade
+            ):
+                events.insert(
+                    0,
+                    [
+                        now,
+                        n["name"],
+                        "Link "
+                        + grade
+                        + " · "
+                        + (", ".join(n["health"]["issues"]) or "Internet down"),
+                    ],
+                )
+                changed = True
             if reason:
                 events.insert(0, [now, n["name"], reason])
                 changed = True
@@ -286,7 +385,9 @@ async def async_setup(hass, config):
 
 
 async def async_setup_entry(hass, entry):
+    await aiooui.async_load()
     app = Monitor(hass)
+    app.options = entry.options
     app.data = await app.store.async_load() or {
         "cfg": {"devices": {}, "map": {}},
         "revision": 0,
@@ -300,9 +401,15 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=050",
+        module_url=BASE + "/panel.js?v=060",
         require_admin=True,
     )
+    if entry.options.get("enabled"):
+        app.router_state = "Connecting"
+        entry.async_create_background_task(hass, app.poll(), "Nexus Flow read")
+        entry.async_on_unload(
+            async_track_time_interval(hass, app.poll, timedelta(seconds=45))
+        )
     app.tick()
     entry.async_on_unload(
         async_track_time_interval(hass, app.tick, timedelta(seconds=15))

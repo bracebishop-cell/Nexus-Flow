@@ -1,5 +1,9 @@
 # Release notes
 
+## [0.6.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.6.0)
+
+Add device profiles, connection filters, Wi-Fi and Ethernet icons, individual link health, interface diagnostics and optional read-only RouterOS enrichment. See the [guide](docs/device-intelligence.md).
+
 ## [0.5.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.5.0)
 
 Add client filters, device cards, time ranges, a searchable device inventory and a filterable event timeline.

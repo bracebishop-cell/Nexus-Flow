@@ -2,6 +2,7 @@
 
 import voluptuous as vol
 from homeassistant import config_entries
+from homeassistant.core import callback
 
 
 class NexusFlowConfigFlow(config_entries.ConfigFlow, domain="nexus_flow"):
@@ -13,3 +14,53 @@ class NexusFlowConfigFlow(config_entries.ConfigFlow, domain="nexus_flow"):
         if user_input is None:
             return self.async_show_form(step_id="user", data_schema=vol.Schema({}))
         return self.async_create_entry(title="Nexus Flow", data={})
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return RouterOptions()
+
+
+class RouterOptions(config_entries.OptionsFlowWithReload):
+    async def async_step_init(self, user_input=None):
+        from .router import fetch
+        from homeassistant.helpers.selector import (
+            TextSelector,
+            TextSelectorConfig,
+            TextSelectorType,
+        )
+        import ssl
+
+        errors = {}
+        if user_input is not None:
+            if not user_input.get("enabled"):
+                return self.async_create_entry(title="", data={})
+            if not all(user_input.get(k) for k in ("host", "username", "password")):
+                errors["base"] = "required"
+            else:
+                try:
+                    await self.hass.async_add_executor_job(fetch, user_input)
+                except ssl.SSLCertVerificationError:
+                    errors["base"] = "certificate"
+                except Exception:
+                    errors["base"] = "cannot_connect"
+                else:
+                    return self.async_create_entry(title="", data=user_input)
+        prev = user_input or self.config_entry.options
+        return self.async_show_form(
+            step_id="init",
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    vol.Required("enabled", default=prev.get("enabled", False)): bool,
+                    vol.Optional("host", default=prev.get("host", "")): str,
+                    vol.Required("port", default=prev.get("port", 8729)): vol.All(
+                        vol.Coerce(int), vol.Range(min=1, max=65535)
+                    ),
+                    vol.Optional("username", default=prev.get("username", "")): str,
+                    vol.Optional("password"): TextSelector(
+                        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                    ),
+                }
+            ),
+        )

@@ -1,0 +1,241 @@
+"""Local device identity, history and traffic estimates."""
+
+import re
+from collections import defaultdict
+from .sources import mac_key
+
+RULES = [
+    ("Printer", 10, r"printer|laserjet|officejet|deskjet|brother|_ipp"),
+    ("Console", 9, r"xbox|playstation|steam.?deck|nintendo|\bps[345]\b"),
+    ("Camera", 8, r"camera|ipcam|nvr|onvif|hikvision|reolink|dahua|_rtsp"),
+    ("Tablet", 6, r"tablet|ipad|galaxy.?tab"),
+    ("Streaming box", 5, r"tv.?box|apple.?tv|chromecast|roku|fire.?stick"),
+    ("TV", 4, r"television|smart.?tv|\btv\b|webos"),
+    (
+        "Server / VM",
+        7,
+        r"server|proxmox|hyper.?v|vmware|virtualbox|\bnas\b|synology|truenas",
+    ),
+    ("Computer", 2, r"desktop|macbook|laptop|thinkpad|notebook|imac|workstation"),
+    ("Phone", 3, r"phone|galaxy|pixel|redmi|android|oneplus"),
+    (
+        "Smart home",
+        11,
+        r"esp32|esp8266|esphome|shelly|tasmota|tuya|sonoff|smart.?plug|_hap",
+    ),
+    ("Access point", 1, r"access.?point|unifi.?ap"),
+    ("Network equipment", 0, r"router|mikrotik|ethernet.?switch"),
+]
+
+
+def classify(*texts):
+    for text in texts:
+        for label, asset, pattern in RULES:
+            if text and re.search(
+                pattern, (str(text) + " " + str(text).replace("_", " ")), re.I
+            ):
+                return label, asset
+    return "Unclassified", 5
+
+
+def medium(n, host):
+    link = str(n.get("link", "")).lower()
+    if re.search(r"wi-?fi|wireless|ghz|wlan|band[256]", link) or host.get("wifi"):
+        return "Wi-Fi"
+    if re.match(r"^(ethernet|wired|ether\d+|sfp\d*)$", link):
+        return "Ethernet"
+    return "Unknown"
+
+
+def remember(book, n, now, day, names):
+    mac = mac_key(n["mac"])
+    p = book.setdefault(mac, dict(first=now, history=[], daily={}))
+    gap = now - p.get("sample", 0)
+    live = n["status"] == "Online"
+    parent = names.get(n["parent"], "")
+    changes = []
+    if not p.get("sample"):
+        changes.append("First detected")
+    if p.get("name") and p["name"] != n["name"]:
+        changes.append("Renamed from " + p["name"] + " to " + n["name"])
+    if n["status"] != p.get("status"):
+        changes.append(n["status"])
+    if live:
+        if p.get("status") != "Online" or gap > 60:
+            p["since"] = now
+        p["seen"] = now
+        if parent and parent != p.get("parent"):
+            if p.get("parent"):
+                p["previous"] = p["parent"]
+                changes.append("Moved from " + p["parent"] + " to " + parent)
+            p["parent"] = parent
+        if n["ip"] and n["ip"] != p.get("ip"):
+            if p.get("ip"):
+                changes.append("IP " + p["ip"] + " → " + n["ip"])
+            p["ip"] = n["ip"]
+        if 0 < gap <= 60 and p.get("status") == "Online" and p.get("day") == day:
+            for j, rate in enumerate(n["flow"]["rates"]):
+                last = p.get("rates", [None, None])[j]
+                if rate and last is not None:
+                    values = p["daily"].setdefault(day, [0.0, 0.0, 0, 0])
+                    values[j] += gap * (last + rate[0]) / 16
+                    values[j + 2] += gap
+    else:
+        p.pop("since", None)
+    health = n["health"]
+    issue = " · ".join(health["issues"])
+    if issue != p.get("issue") and (issue or p.get("issue")):
+        changes.append(issue or "Link alert cleared")
+    for change in changes:
+        p["history"].insert(0, [now, change])
+    del p["history"][40:]
+    for d in sorted(p["daily"])[:-14]:
+        del p["daily"][d]
+    p.update(
+        sample=now,
+        day=day,
+        status=n["status"],
+        name=n["name"],
+        kind=n["kind"],
+        issue=issue,
+        rates=[v[0] if v else None for v in n["flow"]["rates"]],
+    )
+    if n.get("vendor"):
+        p["vendor"] = n["vendor"]
+    return p
+
+
+def identify(
+    nodes, records, hosts, registry, services, lookup, cfg, book, day, now, commit
+):
+    names = {n["id"]: n["name"] for n in nodes}
+    byid = {r["id"]: r for r in records}
+    byname = defaultdict(list)
+    seen = set()
+    for n in nodes:
+        n["medium"] = "Unknown"
+        m = mac_key(n["mac"])
+        h = hosts.get(m, {})
+        source = byid.get(n["id"], {})
+        tracker = byid.get(n.get("also"), source)
+        a = tracker.get("a", {})
+        n["medium"] = medium(n, h)
+        n["ccq"] = (
+            h["ccq"] if h.get("ccq") is not None else a.get("tx_ccq", n.get("ccq"))
+        )
+        if h:
+            n["direct"] = h
+            n["port"] = h.get("bridge_port") or h.get("wifi") or n.get("port")
+            if not n["ip"]:
+                n["ip"] = h.get("ip") or ""
+            for key, attr in (
+                ("router_signal", "signal"),
+                ("tx_link", "tx"),
+                ("rx_link", "rx"),
+            ):
+                if h.get(attr) is not None:
+                    n[key] = h[attr]
+        if n["role"] != "client":
+            continue
+        p = book.get(m, {})
+        info = registry.get(m, {})
+        local = bool(m and int(m[:2], 16) & 2)
+        n["mac_type"] = (
+            "Locally administered" if local else "Global" if m else "Unknown"
+        )
+        n["vendor"] = (
+            info.get("vendor")
+            or p.get("vendor")
+            or (lookup(m) if m and not local else "")
+            or ""
+        )
+        n["model"] = n.get("model") or info.get("model") or ""
+        n["firmware"] = n.get("firmware") or info.get("firmware") or ""
+        hostname = h.get("hostname") or a.get("host_name") or a.get("hostname")
+        n["hostname"] = hostname
+        n["discovery"] = a.get("source") or n.get("provider")
+        n["services"] = services.get(n["ip"], []) if n["status"] == "Online" else []
+        devices = cfg.get("devices", {})
+        opt = devices.get(n["id"], devices.get(n.get("also"), {}))
+        if not opt.get("name"):
+            generic = bool(
+                mac_key(n["name"])
+                or n["name"] == n["ip"]
+                or re.match(r"^(network device|client |unknown)", n["name"], re.I)
+            )
+            n["name"] = (
+                info.get("alias")
+                or (hostname or info.get("name") or p.get("name") if generic else None)
+                or n["name"]
+            )
+        n["kind"], asset = classify(
+            n["model"], hostname, n["name"], info.get("name"), *n["services"]
+        )
+        n["confidence"] = (
+            "High"
+            if classify(n["model"])[0] != "Unclassified"
+            else "Likely"
+            if n["kind"] != "Unclassified"
+            else "Unknown"
+        )
+        if "asset" not in opt:
+            n["asset"] = asset
+        else:
+            n["kind"] = [
+                "Router",
+                "Deco",
+                "Computer",
+                "Phone",
+                "TV",
+                "Streaming box",
+                "Tablet",
+                "Server",
+                "Camera",
+                "Console",
+                "Printer",
+                "Smart home",
+            ][n["asset"]]
+            n["confidence"] = "Manual"
+        if not m:
+            continue
+        seen.add(m)
+        if commit:
+            p = remember(book, n, now, day, names)
+        n["profile"] = {
+            k: p[k]
+            for k in (
+                "first",
+                "seen",
+                "since",
+                "previous",
+                "parent",
+                "history",
+                "daily",
+            )
+            if k in p
+        }
+        n["profile"]["today"] = p.get("daily", {}).get(day)
+        key = str(hostname or n["name"]).strip().casefold()
+        if (
+            len(key) > 3
+            and not mac_key(key)
+            and not key.startswith(("unknown", "network device", "client "))
+        ):
+            byname[key].append(n)
+    for group in byname.values():
+        if len(group) > 1:
+            for n in group:
+                n["similar"] = [
+                    dict(name=x["name"], mac=x["mac"]) for x in group if x != n
+                ][:5]
+    if commit:
+        for mac in sorted(book, key=lambda m: book[m]["sample"]):
+            if mac not in seen and (
+                now - book[mac]["sample"] > 90 * 86400 or len(book) > 1024
+            ):
+                del book[mac]
+    return [
+        dict(mac=m, name=p["name"], seen=p.get("seen"), ip=p.get("ip"), kind=p["kind"])
+        for m, p in book.items()
+        if m not in seen
+    ]
