@@ -51,12 +51,12 @@ For manual installation, extract the [latest release source ZIP](https://github.
 
 | View | What you can do |
 | --- | --- |
-| Map | Drag to rotate 3D Skyline and pinch to zoom. Select a device to trace its route. |
+| Overview | Drag to rotate 3D Skyline and pinch to zoom. Select a device to trace its route. |
 | Devices | Search by name, entity, IP or MAC. Open a configured device web interface. |
-| Mesh | Check Deco status, parent nodes and the connection information each tracker reports. |
-| Router | Compare WAN rates, CPU, memory, temperature and uptime. |
+| More → Mesh | Check Deco status, parent nodes and the connection information each tracker reports. |
+| More → Router | Compare WAN rates, CPU, memory, temperature and uptime. |
 | Analytics | Review 24 hours of one-minute samples and see how many health checks have data. |
-| Events | Review the latest 150 device discoveries, status transitions and uplink changes. |
+| More → Events | Review the latest 150 device discoveries, status transitions and uplink changes. |
 | Settings | Save shared mappings, icons, device names, management URLs and alert preferences. |
 
 ## Reading the map
@@ -71,6 +71,12 @@ For manual installation, extract the [latest release source ZIP](https://github.
 Nexus Flow stores settings, recent samples and event history in Home Assistant. It does not scan your network or change router settings. Device management links open directly in your browser.
 
 Read the [configuration guide](docs/setup.md) or [troubleshooting notes](docs/troubleshooting.md). When [reporting an issue](https://github.com/bracebishop-cell/Nexus-Flow/issues/new/choose), remove credentials, IP addresses, MAC addresses and identifying names from screenshots and logs.
+
+### ISP and WAN address
+
+Select the globe for WAN rates, the current address and its source. Nexus Flow looks for a unique address on the active MikroTik WAN interface. When no matching address is available it can use the public address already reported by MikroTik Cloud. The two addresses can differ behind NAT. The dashboard does not send the address to a lookup service.
+
+In **Settings → Internet provider**, enter an ISP display name and an optional WAN IP. Clear the address and save to resume automatic detection. The name defaults to ISP. These settings only affect the dashboard.
 
 ### One map for active clients
 
@@ -94,4 +100,4 @@ If a node subtotal is missing, Nexus Flow falls back to known clients. Check eac
 
 The link chart keeps up to 60 minute samples in memory for the first 256 devices and resets on restart. Peaks are sampled. Rankings use the combined reported rates of online tracked clients. Enable client trackers in your source integration to see names.
 
-**Testing** · Version 0.3.4 was tested with simulated entities on Home Assistant Core 2026.2.3. Live hardware and the iOS companion app still need verification.
+**Testing** · Version 0.4.0 was tested with simulated entities on Home Assistant Core 2026.2.3. Live hardware and the iOS companion app still need verification.

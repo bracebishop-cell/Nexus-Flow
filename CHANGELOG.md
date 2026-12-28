@@ -1,5 +1,9 @@
 # Release notes
 
+## [0.4.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.4.0)
+
+Add ISP and WAN address settings, separate link paths and a compact Overview with mobile navigation.
+
 ## [0.3.4](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.3.4)
 
 Use 3D Skyline and 3D device models exclusively. Remove the view toolbar.

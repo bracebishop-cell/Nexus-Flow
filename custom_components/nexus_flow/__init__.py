@@ -18,7 +18,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
-from .sources import live_clients
+from .sources import live_clients, wan_address
 from .traffic import LinkHistory
 from .network import build, url_ok
 
@@ -53,6 +53,8 @@ SETTINGS = vol.Schema(
         vol.Optional("map"): {vol.In(KEYS): str},
         vol.Optional("devices"): {str: DEVICE},
         vol.Optional("alerts"): bool,
+        vol.Optional("isp_name"): vol.All(str, vol.Length(max=64)),
+        vol.Optional("wan_ip"): vol.All(str, vol.Length(max=64)),
     }
 )
 
@@ -247,6 +249,13 @@ async def save(hass, connection, msg):
         )
         return
     cfg = msg["cfg"]
+    if cfg.get("wan_ip") and not wan_address(cfg["wan_ip"]):
+        connection.send_error(
+            msg["id"],
+            "invalid_ip",
+            "Enter a valid WAN IP address or leave it blank for automatic detection.",
+        )
+        return
     if any(
         v.get("url") and not url_ok(v["url"]) for v in cfg.get("devices", {}).values()
     ):
@@ -291,7 +300,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=034",
+        module_url=BASE + "/panel.js?v=040",
         require_admin=True,
     )
     app.tick()

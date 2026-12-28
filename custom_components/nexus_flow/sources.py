@@ -186,6 +186,7 @@ def resolve(records, cfg):
             "wan": active,
             "automatic": candidates,
             "routerCount": len(groups),
+            "isp": isp_details(cfg, active, mt, len(groups) == 1),
         },
         (diagnostics, hosts, clients, main),
     )
@@ -331,3 +332,49 @@ def live_clients(rows, integrations):
                 value = getattr(client, key, None)
                 if isinstance(value, (str, float, int)):
                     a[key] = value
+
+
+def wan_address(value):
+    """Accept host addresses with optional interface prefix lengths."""
+    from ipaddress import ip_interface
+
+    try:
+        ip = ip_interface(str(value).strip()).ip
+    except ValueError:
+        return ""
+    if ip.is_multicast or ip.is_unspecified or ip.is_loopback or ip.is_link_local:
+        return ""
+    return str(ip)
+
+
+def isp_details(cfg, active, mt, single):
+    result = {
+        "name": cfg.get("isp_name", "").strip() or "ISP",
+        "ip": "",
+        "source": "No unique WAN IP",
+    }
+    if manual := wan_address(cfg.get("wan_ip")):
+        return dict(result, ip=manual, source="Manual")
+    if not single or (active and "," in active):
+        return result
+    addresses = set()
+    if active:
+        for key, rows in mt.items():
+            if key == "ip_address" or key.startswith("ip_address_"):
+                for row in rows:
+                    attrs = row["a"]
+                    if (
+                        available(row)
+                        and str(attrs.get("interface", "")).casefold()
+                        == active.casefold()
+                        and str(attrs.get("disabled", "")).lower()
+                        not in {"1", "true", "yes", "on"}
+                    ):
+                        if ip := wan_address(row["state"]):
+                            addresses.add(ip)
+    if len(addresses) == 1:
+        return dict(result, ip=addresses.pop(), source="MikroTik interface")
+    if not addresses and available(public := unique(mt["cloud_public_address"])):
+        if ip := wan_address(public["state"]):
+            return dict(result, ip=ip, source="MikroTik Cloud public address")
+    return result

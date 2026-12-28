@@ -32,12 +32,52 @@ const keys = ['router', 'internet', 'download', 'upload', 'latency', 'loss', 'cp
 const titles = ['Gateway connectivity', 'Internet reachability', 'WAN download rate', 'WAN upload rate', 'Latency', 'Packet loss', 'Router CPU', 'Router memory', 'Temperature', 'Uptime']
 
 function warn(s) {
-    $('notice').textContent = s
+    $('notice').textContent = s.startsWith('Updated ')?'● Live':s
+    $('notice').title=s
+    $('notice').style.color=s.startsWith('Updated ')?aqua:''
 }
+
+const navIcons={
+    Map:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+    Devices:'M12 17H3V4h16v5 M6 21h6 M9 17v4 M15 11h7v10h-7z',
+    Analytics:'M3 20V4 M3 20h18 M6 15l5-6 4 3 6-8',
+    Settings:'M4 6h4m4 0h8M4 12h10m4 0h2M4 18h3m4 0h9 M8 4h4v4H8zM14 10h4v4h-4zM7 16h4v4H7z',
+    More:'M4 12h1m6 0h1m6 0h1',
+    Router:'M3 12h18v8H3zM6 12V5m12 7V5M6 16h1m3 0h1',
+    Mesh:'M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4m-7 4v-4h14v4',
+    Events:'M12 7v5l3 2M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9'
+}
+function navigation(){
+    const secondary=['Router','Mesh','Events']
+    const button=n=>{
+        const more=n==='More',active=more?secondary.includes(tab):n===tab
+        const action=more?'id="moreBtn" aria-expanded="false" aria-controls="moreList" onclick="menuMore()"':'onclick="switchTab(tabs['+tabs.indexOf(n)+'])"'
+        return '<button '+action+(active?' class="active" aria-current="page"':'')+'><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(more?3:1.8)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+navIcons[n]+'"/></svg>'+(n==='Map'?'Overview':more&&active?tab:n)+'</button>'
+    }
+    $('tabs').innerHTML=['Map','Devices','Analytics'].map(button).join('')+'<div class=more>'+button('More')+'<div hidden id=moreList>'+secondary.map(button).join('')+'</div></div>'+button('Settings')
+}
+function menuMore(open=$('moreList').hidden){
+    $('moreList').hidden=!open
+    $('moreBtn').setAttribute('aria-expanded',String(open))
+}
+document.addEventListener('click',e=>{if($('moreList')&&!e.target.closest('.more'))menuMore(false)})
+function fullView(on=!document.body.classList.contains('big')){
+    document.body.classList.toggle('big',on)
+    $('expand').setAttribute('aria-label',$('expand').title=on?'Exit full view':'Full view')
+    $('expand').textContent=on?'×':'⛶'
+}
+function toggleMotion(on=!moving){
+    moving=on
+    $('motion').textContent=on?'Ⅱ':'▶'
+    $('motion').setAttribute('aria-label',$('motion').title=on?'Pause traffic':'Play traffic')
+}
+toggleMotion(moving)
 
 function switchTab(t) {
     tab = t
-    $('tabs').innerHTML = tabs.map((n, j) => '<button class="' + (n === tab ? 'active' : '') + '" onclick="switchTab(tabs[' + j + '])">' + n + '</button>').join('')
+    navigation()
+    if(t!=='Map') fullView(false)
+    if(t==='Settings') $('extra').scrollTop=0
     $('overview').hidden = t !== 'Map';
     $('extra').hidden = t === 'Map'
     if (!db) return
@@ -67,7 +107,6 @@ function inspect(i) {
     if (!nodes[i]) return
     chosen = i;
     openId = nodes[i].id;
-    $('picker').selectedIndex = i;
     $('drawer').hidden = false;
     showCard(true)
 }
@@ -75,6 +114,8 @@ function inspect(i) {
 function showCard(resetForm = false) {
     let n = db.nodes.find(v=>v.id===openId) || nodes[chosen];
     if (!n) return
+    $('web').hidden=n.role==='isp'
+    $('drawer').lastElementChild.firstElementChild.textContent=n.role==='isp'?'ISP settings':'Edit device mapping'
     trafficCard(n)
     $('name').textContent = n.name;
     $('subtitle').textContent = n.entity || n.evidence || 'Assign gateway connectivity in Settings'
@@ -122,10 +163,11 @@ function showCard(resetForm = false) {
     if (n.role !== 'client') rows['Online clients'] = db.nodes.filter(v => v.parent === n.id && v.role === 'client' && v.status === 'Online').length
     if(n.role==='router')rows['Active WAN']=db.metrics.sources?.wan;
     if (n.role === 'router') keys.slice(2).forEach((k, i) => rows[titles[i + 2]] = fmt(db.metrics[k]))
+    if(n.role==='isp') rows={Internet:n.status,'WAN IP':n.ip||'Unavailable','Address source':n.evidence,'Active interface':db.metrics.sources.wan||'Unknown'}
     $('data').innerHTML = Object.entries(rows).filter(([k, v]) => v !== undefined && v !== '').map(([k, v]) => '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>').join('')
     const hidden=n.role==='client' && !communicating(n)
     const path=hidden?chain(nodes.findIndex(v=>v.id===n.parent)):chain(chosen)
-    $('pathTitle').textContent = hidden ? 'Hidden on map · no current traffic' : path[0] === 0 ? 'Connection path' : 'Partial path · uplink unassigned'
+    $('pathTitle').textContent = hidden ? 'Hidden on map · no current traffic' : nodes[path[0]]?.role==='isp' ? 'Connection path' : 'Partial path · uplink unassigned'
     const crumbs=path.map(i => '<button onclick="inspect(' + i + ')">' + esc(nodes[i].name) + '</button>')
     if(hidden) crumbs.push(esc(n.name))
     $('route').innerHTML=crumbs.join(' → ')
@@ -138,7 +180,6 @@ function showCard(resetForm = false) {
         $('url').value = n.url || '';
         $('drawer').scrollTop = 0
     }
-    $('info').textContent = n.name + ' · ' + n.status
 }
 async function changeUrl(value) {
     let cfg = structuredClone(db.cfg),
@@ -162,14 +203,15 @@ function communicating(n) {
 function display() {
     const all=db.nodes, nets=all.filter(n=>n.role!=='client'),clients=all.filter(n=>n.role==='client')
     const active=clients.filter(communicating)
-    nodes=nets.concat(active)
+    const isp=db.metrics.sources.isp
+    nodes=nets.concat(active,[{id:'isp',name:isp.name,ip:isp.ip,role:'isp',status:db.metrics.internet,asset:9,
+        evidence:isp.source,flow:all[0].flow,parent:''}])
     labels=nodes.map(n=>n.role==='client'?n.name:n.name.replace(/ +Deco$/i,''))
     asset = nodes.map(n => n.asset)
     indices = nodes.map(n => nodes.findIndex(v => v.id === n.parent))
+    indices[0]=nodes.length-1
     chosen = Math.max(0, nodes.findIndex(n => n.id === openId))
-    if (openId && !all.some(n=>n.id===openId)) closeCard()
-    $('picker').innerHTML = nodes.map(n => '<option>' + esc(n.name) + '</option>').join('');
-    $('picker').selectedIndex = chosen
+    if (openId && openId!=='isp' && !all.some(n=>n.id===openId)) closeCard()
     let m = db.metrics
     let checks = all.filter(n => n.role !== 'client' || n.critical).map(n => n.status)
     if (db.cfg.map.internet || m.sources?.automatic?.internet) checks.push(m.internet)
@@ -177,11 +219,13 @@ function display() {
     if (m.latency && m.latency[1] === 'ms') checks.push(m.latency[0] <= 100 ? 'Online' : 'Offline')
     let known = checks.filter(v => v !== 'Unknown'),
         score = known.length ? Math.round(100 * known.filter(v => v === 'Online').length / known.length) : null
-    $('score').textContent = 'Health ' + (score === null ? '—' : score + '%') + ' · ' + known.length + '/' + checks.length + ' checks available'
-    $('health').textContent = 'Internet · ' + m.internet + '   /   Router · ' + all[0].status
-    const online=clients.filter(n=>n.status==='Online').length
-    $('stats').textContent = nets.slice(1).filter(n => n.status === 'Online').length + '/' + (nets.length - 1) + ' Decos online · ' + active.length+' active clients · '+online+' online · WAN ↓ '+fmt(m.download)+'  ↑ '+fmt(m.upload)
-    $('info').textContent = clients.length ? (clients.length-active.length)+' hidden · View all '+clients.length+' in Devices' : 'No clients detected'
+    $('health').textContent=m.internet
+    $('health').style.color=m.internet==='Offline'?'#ff8a8a':m.internet==='Online'?'':'#b1c2cf'
+    $('count').textContent=active.length
+    for(const [id,v] of [['down',m.download],['up',m.upload]]){
+        $(id).innerHTML=v?String(Number(v[0].toFixed(v[0]<1?3:2)))+' <em>Mbps</em>':'—'
+    }
+    db.healthScore=score
     if (openId) showCard()
     if (tab !== 'Settings' && tab !== 'Map') other()
 }
@@ -214,7 +258,7 @@ function other() {
     } else if (tab === 'Analytics') {
         let ss = db.samples,
             known = ss.filter(r => r[1] !== 'Unknown')
-        body = '<p>Health is the percentage of passing checks with known readings. Checks include gateway, Decos, critical clients, mapped internet status, latency up to 100 ms and loss up to 2% when supplied in these units. Unknown readings are excluded.</p><p>Last 24 hours · ' + ss.length + ' samples · Internet availability ' + (known.length ? (100 * known.filter(r => r[1] === 'Online').length / known.length).toFixed(1) + '% of known samples' : 'unavailable') + '</p>'
+        body = '<h2>Network health · '+(db.healthScore==null?'—':db.healthScore+'%')+'</h2><p>Health is the percentage of passing checks with known readings. Checks include gateway, Decos, critical clients, mapped internet status, latency up to 100 ms and loss up to 2% when supplied in these units. Unknown readings are excluded.</p><p>Last 24 hours · ' + ss.length + ' samples · Internet availability ' + (known.length ? (100 * known.filter(r => r[1] === 'Online').length / known.length).toFixed(1) + '% of known samples' : 'unavailable') + '</p>'
         keys.slice(2, 6).forEach((k, i) => {
             let vals = ss.map(r => r[i + 2]),
                 max = Math.max(0.01, ...vals.filter(v => v != null))
@@ -258,6 +302,8 @@ function settings() {
     rev = db.revision
     let config = db.cfg
     $('extra').innerHTML = sourcePanel()+'<h2>Source mappings</h2><p>Leave a field empty for automatic selection. Your selections take priority. Select an external reachability sensor for an independent internet check.</p><datalist id=entities>' + cat.map(r => '<option value="' + esc(r[0]) + '">' + esc(r[1] + ' · ' + r[2] + ' · ' + r[4]) + '</option>').join('') + '</datalist><div class=fields>' + keys.map((k, j) => '<label>' + titles[j] + '<input list=entities id=m' + j + ' value="' + esc(config.map[k]) + '" placeholder="' + esc(autoHint(k)) + '"><small>'+esc(config.map[k]?'Manual override':autoHint(k))+'</small></label>').join('') + '</div><p><label><input type=checkbox id=alerts ' + (config.alerts ? 'checked' : '') + '> Home Assistant notifications for infrastructure and critical devices offline for two minutes</label></p><button onclick="saveMetrics()">Save monitoring</button><h2>Device mapping</h2><p>Choose a tracker below or enter a connectivity entity. Assign the main Deco first, then satellites and clients. Dotted violet lines show inferred paths. Select Unassigned to hide a link.</p><select id=existing onchange="editDevice(this.value)">' + options([...db.nodes.map(n => [n.id, n.name + ' · ' + n.role]), ...Object.keys(config.devices).filter(k => !db.nodes.some(n => n.id === k)).map(k => [k, k + ' · override']), ['', 'Add another entity…']], openId || 'gateway') + '</select><div id=form></div>'
+    const isp=db.metrics.sources.isp
+    $('extra').insertAdjacentHTML('afterbegin','<h2>Internet provider</h2><div class=fields><label>ISP name<input id=ispName maxlength=64 placeholder="ISP" value="'+esc(config.isp_name)+'"></label><label>WAN IP address<input id=wanIp maxlength=64 placeholder="Automatic" value="'+esc(config.wan_ip)+'"></label></div><p>'+esc(isp.source)+' · '+esc(isp.ip||'No address')+'. Leave the address blank for automatic detection. A WAN address may be private.</p><button onclick="saveMetrics()">Save settings</button>')
     editDevice($('existing').value)
 }
 
@@ -289,6 +335,8 @@ function saveMetrics() {
         if (v && !valid(v) && v !== c.map[k]) return alert('Unknown entity ' + v);
         c.map[k] = v
     }
+    c.isp_name=$('ispName').value.trim()
+    c.wan_ip=$('wanIp').value.trim()
     c.alerts = $('alerts').checked;
     save(c, rev)
 }
@@ -377,46 +425,111 @@ window.startNexus = (fn, menu) => {
     }, 10000)
 }
 
-let rowSpace=100, colSpace=100
-function positions() {
+let rowSpace=100, colSpace=100, tracks=[]
+function positions(){
     const out=[], rows=[], slots=[], columns=W<620?3:W<960?5:7
-    const nets=nodes.map((n,i)=>i).filter(i=>nodes[i].role!=='client')
-        .sort((a,b)=>chain(a).length-chain(b).length)
-    const clients=nodes.map((n,i)=>i).filter(i=>nodes[i].role==='client')
-    for(const i of [...nets,-1]){
-        const kids=clients.filter(j=>indices[j]===i)
-        if(i<0&&!kids.length)continue
-        const start=rows.length
-        for(let j=0;j<Math.max(1,kids.length);j+=columns) rows.push(kids.slice(j,j+columns))
-        if(i>=0)slots[i]=[0,start]
+    const nets=[], clients=new Map(), children=new Map()
+    indices.forEach((p,i)=>{
+        const table=nodes[i].role==='client'?clients:children
+        if(!table.has(p))table.set(p,[])
+        table.get(p).push(i)
+    })
+    // Keep complete subtrees contiguous so the outer paths nest.
+    const stack=[...(children.get(-1)||[])].sort((a,b)=>a-b)
+    while(stack.length){
+        const i=stack.pop()
+        nets.push(i)
+        stack.push(...(children.get(i)||[]).slice().reverse())
     }
-    const cols=Math.max(1,...rows.map(row=>row.length))
-    colSpace=W/(cols+1)
-    rowSpace=(H-174)/Math.max(1,rows.length-1)
+    for(const i of [...nets,-1]){
+        const kids=clients.get(i)||[]
+        if(i<0&&!kids.length)continue
+        if(i>=0)slots[i]=[0,rows.length]
+        for(let j=0;j<Math.max(1,kids.length);j+=columns)rows.push(kids.slice(j,j+columns))
+    }
+    const cols=Math.max(1,...rows.map(r=>r.length))
+    const hasClients=clients.size>0
+    const margin=hasClients?Math.min(52,W*.105):0
+    colSpace=(W-margin)/(cols+1)
+    rowSpace=(H-145)/Math.max(1,rows.length-1)
     rows.forEach((row,r)=>row.forEach((i,j)=>slots[i]=[1+(j+.5)*cols/row.length-.5,r]))
-    const base=Math.min(1.12,colSpace/145,rowSpace/145)
+    const base=Math.min(1.12,colSpace/135,rowSpace/137)
     F=base*scale
-    for(let i=0;i<nodes.length;i++){
-        const [col,row]=slots[i]
-        let x=(col+.5)*colSpace-W/2, y=rows.length===1?0:70+row*rowSpace-H*.49
-        if(!clients.length)x=(row%2?-.19:.19)*W
+    const coords=slots.map(([col,row])=>[
+        hasClients?margin+(col+.5)*colSpace-W/2:Math.min(60,W*.08),
+        41+row*rowSpace-H*.49])
+    function floor(x,y){
         const depth=y/(base*sin(.79)+y*cos(.79)/1800)
-        const lateral=x*(1-depth*cos(.79)/1800)/base
-        out[i]=[lateral,23,depth]
+        return [x*(1-depth*cos(.79)/1800)/base,23,depth]
+    }
+    tracks=[]
+    const lanes=[]
+    const ordered=nets.filter(i=>indices[i]>=0).sort((a,b)=>
+        (slots[a][1]-slots[indices[a]][1])-(slots[b][1]-slots[indices[b]][1]))
+    for(const i of ordered){
+        const start=slots[indices[i]][1],end=slots[i][1]
+        let lane=0
+        while(lanes[lane]?.some(([a,b])=>a<end&&start<b))lane++
+        ;(lanes[lane]??=[]).push([start,end])
+        slots[i][2]=lane
+    }
+    for(let i=0;i<nodes.length;i++){
+        const [x,y]=coords[i], p=indices[i]
+        out[i]=floor(x,y)
+        if(p<0)continue
+        const [a,b]=coords[p]
+        let points
+        if(nodes[i].role!=='client'){
+            const distance=Math.min(128,a+W/2-9)
+            const inner=Math.min(distance*.64,Math.max(34,colSpace*.55))
+            const lane=slots[i][2]
+            const left=a-inner-(distance-inner)*lane/Math.max(1,lanes.length-1)
+            const offset=Math.min(rowSpace*.26,30)*(1-lane/Math.max(1,lanes.length-1))
+            points=[[a,b],[left,b+offset],[left,y-Math.min(rowSpace*.2,22)],[x,y]]
+        }else{
+            const group=rows[slots[i][1]], j=group.indexOf(i)
+            const lift=(.28+.24*j/Math.max(1,group.length-1))*Math.min(140,rowSpace)
+            const gap=Math.min(46,colSpace*.45)
+            const elbow=a+gap*(1-.55*j/Math.max(1,group.length-1))
+            if(b===y){
+                points=[[a,b],[elbow,y-lift],[x-12,y-lift],[x,y]]
+            }else{
+                const overflow=slots[i][1]-slots[p][1]-1
+                const rank=overflow*columns+columns-1-j
+                const depth=Math.ceil(clients.get(p).length/columns)-1
+                const ratio=rank/Math.max(1,depth*columns-1)
+                const pass=a+colSpace*(.64-.37*ratio)
+                points=[[a,b],[pass,b+Math.min(32,rowSpace*.4)*(.28+.72*ratio)],[pass,y-lift],[x-12,y-lift],[x,y]]
+            }
+        }
+        // Project the same lane geometry for drawing, hit testing and traffic.
+        const pts=points.map(([x,y])=>proj(floor(x,y)).slice(0,2))
+        const path=[pts[0]], along=(a,b,t)=>a.map((v,j)=>v+(b[j]-v)*t)
+        for(let j=1;j<pts.length-1;j++){
+            const corner=pts[j]
+            const inset=v=>along(corner,v,Math.min(.38,10/(Math.hypot(v[0]-corner[0],v[1]-corner[1])||1)))
+            const from=inset(pts[j-1]),to=inset(pts[j+1])
+            for(let s=0;s<=5;s++){
+                const t=s/5
+                path.push(along(along(from,corner,t),along(corner,to,t),t))
+            }
+        }
+        path.push(pts.at(-1))
+        tracks[i]=path
     }
     return out
 }
-
-function linkPoint(A,B,t,client){
-    const [x,y]=proj(A), [u,v]=proj(B)
-    let px=x+(u-x)*t,py=y+(v-y)*t
-    if(client){
-        const bend=Math.min(54,rowSpace*.48)*Math.min(1,Math.abs(u-x)/(colSpace*2.1*scale))*scale
-        py-=bend*Math.sin(pi*t)
-    }else{
-        px-=Math.min(42,colSpace*.39)*scale*Math.sin(pi*t)
+function travelAlong(path){
+    const distances=[0]
+    for(let i=1;i<path.length;i++) distances.push(distances[i-1]+Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]))
+    return (t,side)=>{
+        const d=t*distances.at(-1)
+        let i=1
+        while(i<path.length-1&&distances[i]<d)i++
+        const len=distances[i]-distances[i-1]||1, [x,y]=path[i-1]
+        const dx=(path[i][0]-x)/len,dy=(path[i][1]-y)/len
+        return [x+dx*(d-distances[i-1])-dy*side,y+dy*(d-distances[i-1])+dx*side]
     }
-    return [px,py]
 }
 let prevWidth = innerWidth;
 addEventListener('resize', () => {
@@ -485,6 +598,22 @@ const aqua = '#54f3d1',
 
 function renderNode(o, i, offline) {
     let [X, Y, Z, k] = proj(o), c = offline ? red : aqua, r = i === 0 ? 40 : 33
+    if(nodes[i].role==='isp'){
+        const radius=Math.max(12,Math.min(26,k*30))
+        ctx.save()
+        ctx.translate(X,Y-6)
+        const g=ctx.createRadialGradient(-radius*.4,-radius*.5,1,0,0,radius)
+        g.addColorStop(0,'#528aea');g.addColorStop(1,'#102e61')
+        dot([0,0],radius,g)
+        ctx.strokeStyle=offline?red:'#92d6ff';ctx.lineWidth=1.3
+        for(const width of [1,.5]){
+            ctx.beginPath();ctx.ellipse(0,0,radius*width,radius,0,0,2*pi);ctx.stroke()
+        }
+        for(const t of [-.42,0,.42])path([[-radius*.87,t*radius],[radius*.87,t*radius]],null,'#98ddff',1)
+        ctx.restore()
+        hits.push({i,X,Y,k,Z})
+        return
+    }
     let faces = []
 
     function face(points, color, edge, width = 1, bias = 0) {
@@ -636,34 +765,30 @@ function frame(now) {
     edges = []
     parents().forEach((u, i) => {
         if (u < 0) return
-        let A = P[u],
-            B = P[i],
-            at = t => linkPoint(A,B,t,nodes[i].role==='client'),
-            Q = Array.from({
-                length: 21
-            }, (_, m) => at(m / 20)),
+        let Q=tracks[i],at=travelAlong(Q),
             rates = nodes[i].flow?.rates || [],
             hot = rates.some(v => v && v[0] > 10)
         edges.push({i,Q})
         let focus = route.includes(i),
             col = off(i) ? red : nodes[i].flow?.load >= 80 ? '#ffad68' : focus ? '#ffe59a' : nodes[i].inferred ? '#baabff' : hot ? aqua : '#64c9d0'
-        path(Q, null, col + '30', focus ? 12 : 8);
-        if (nodes[i].inferred) ctx.setLineDash([4, 5]);
+        path(Q, null, '#081421', focus ? 7 : 5);
+        if (i===0) ctx.setLineDash([]);
+        else if (nodes[i].inferred) ctx.setLineDash([4, 5]);
         else if (/wifi|wireless|ghz|2[._]4g|5g|wlan/i.test(nodes[i].link)) ctx.setLineDash([8, 5]);
         else if (!/ether|wired|lan/i.test(nodes[i].link)) ctx.setLineDash([2, 5]);
-        path(Q, null, col, focus ? 4 : hot ? 3.4 : 3);
+        path(Q, null, col, focus ? 3 : hot ? 2.4 : 1.8);
         ctx.setLineDash([])
-        if (nodes[i].status !== 'Online' || nodes[u].status === 'Offline') return
+        if ((i!==0 && nodes[i].status !== 'Online') || off(i) || off(u)) return
         for (let j = 0; j < 2; j++) {
             let rate = rates[j]?.[0];
             if (!(rate > 0)) continue;
             let count = Math.min(6, 1 + Math.floor(Math.log2(1 + rate)));
             for (let z = 0; z < count; z++) {
                 let t = (time / (rate > 10 ? 1.5 : 3.2 + j) + z / count + i * .19) % 1,
-                    p = at(j ? 1 - t : t),
+                    p = at(j ? 1 - t : t,j ? -2.4 : 2.4),
                     c = j ? blue : aqua;
-                dot(p, 8, c + '55');
-                dot(p, 3.8, c)
+                dot(p, 5, c + '44');
+                dot(p, 2.25, c)
             }
         }
     })
@@ -777,8 +902,8 @@ cv.onpointerup = e => {
 document.addEventListener("keydown", e => {
     if (e.key === "Escape") {
         closeCard();
-        document.body.classList.remove("big");
-        $("expand").textContent = "Full view ⛶"
+        fullView(false)
+        menuMore(false)
     }
 });
 cv.onwheel = e => {
@@ -806,7 +931,7 @@ function trafficCard(n) {
     const ceiling=Math.max(.001,...history.flatMap(p=>p.slice(1)))
     const end=Math.max(Date.now()/1000,history.at(-1)?.[0]||0)
     const parent=db.nodes.find(x=>x.id===n.parent)
-    const title=n.role==='router'?'Internet · WAN':parent?parent.name+' → '+n.name:'Local traffic · no uplink'
+    const title=['isp','router'].includes(n.role)?'Internet · WAN':parent?parent.name+' → '+n.name:'Local traffic · no uplink'
     let graph='', stats=''
     for(let i=0;i<2;i++){
         let last, peak=null

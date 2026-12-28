@@ -405,3 +405,37 @@ class LiveClients(unittest.TestCase):
         self.assertFalse(next(d for d in read([]) if d["role"] == "client")["parent"])
         coordinator.last_update_success = False
         self.assertEqual(len(read([])), 3)
+
+
+class WanAddressTests(unittest.TestCase):
+    def setUp(self):
+        self.rows = [
+            mk("active_wan", "Fiber"),
+            mk("ip_address-lan", "192.168.1.1", interface="bridge"),
+            mk("ip_address-fiber", "192.0.2.44/24", interface="fiber"),
+        ]
+
+    def test_match_and_manual(self):
+        self.assertEqual(build(self.rows, {})[1]["sources"]["isp"]["ip"], "192.0.2.44")
+        isp = build(self.rows, {"isp_name": "Test ISP", "wan_ip": "2001:db8::2"})[1][
+            "sources"
+        ]["isp"]
+        self.assertEqual(isp, dict(ip="2001:db8::2", name="Test ISP", source="Manual"))
+
+    def test_ambiguous(self):
+        self.rows.append(mk("ip_address-fiber2", "192.0.2.45", interface="fiber"))
+        self.assertFalse(build(self.rows, {})[1]["sources"]["isp"]["ip"])
+        self.rows[0]["state"] = "Fiber,Backup"
+        self.assertFalse(build(self.rows, {})[1]["sources"]["isp"]["ip"])
+
+    def test_disabled_and_fallback(self):
+        self.rows[2]["a"]["disabled"] = True
+        self.assertFalse(build(self.rows, {})[1]["sources"]["isp"]["ip"])
+        self.rows.append(mk("cloud_public_address", "198.51.100.1"))
+        self.assertEqual(
+            build(self.rows, {})[1]["sources"]["isp"]["ip"], "198.51.100.1"
+        )
+        from nf_test.sources import wan_address
+
+        for bad in ("not an address", "127.0.0.1", "0.0.0.0", "::", "fe80::1"):
+            self.assertFalse(wan_address(bad))

@@ -51,7 +51,7 @@ In Settings → Device mapping, choose a device or Add another entity. Set the m
 
 ## Use the dashboard
 
-- Map opens in 3D Skyline with 3D models. Drag to rotate, shift-drag or use two fingers to pan, pinch or scroll to zoom. Use Reset after zooming or changing orientation. The map shows all network equipment and clients reporting positive traffic on one canvas. Open Devices to inspect idle, offline or unmeasured clients. Pinch to zoom for crowded labels. Active unassigned clients stay visible without a guessed line.
+- Overview opens in 3D Skyline with 3D models. Drag to rotate, shift-drag or use two fingers to pan, pinch or scroll to zoom. Use Reset after zooming or changing orientation. The map shows all network equipment and clients reporting positive traffic on one canvas. Open Devices to inspect idle, offline or unmeasured clients. Pinch to zoom for crowded labels. Active unassigned clients stay visible without a guessed line.
 - Select a name or device to highlight its path. Click devices in the path to inspect upstream equipment. If a label is crowded, use Devices to search by name, IP, entity or MAC.
 - When a registry configuration URL is available, inspect it before opening. Otherwise expand Set web interface URL and enter a verified http or https address including the port and path if needed. Never embed credentials. Open web interface launches the address directly from your browser. Your phone or laptop needs a working route to the device. Some Deco models use one shared page or an app. Nexus Flow cannot create a web interface on such devices.
 - Animated traffic uses reported client rates. The animation shows direction and relative intensity, not individual packets. Devices without supported rate measurements have static links. The overall WAN reading is independent of per-client readings.
@@ -68,3 +68,10 @@ All shared settings, recent samples, device names and events are stored locally 
 ## Validation
 
 Tested in an isolated Home Assistant Core 2026.2.3 environment with simulated entity data, loopback networking and a stub for local adapter detection. The tests used a 3.13 Python environment with a compatible newer lru-dict dependency and a Chromium browser at desktop and mobile widths. Live hardware, the iOS companion app, and other Core versions were not tested. The tests folder contains standalone mapping tests. Run them with `python -m unittest discover -s tests` from the extracted project root. Only the nexus_flow folder is required on the server.
+
+
+## Internet provider
+
+Enable **Interface entities**, **Port traffic sensors** and **Route sensors** in MikroTik Extended. Check that Active WAN and the IP Address entity for that interface are enabled. A manual WAN IP or ISP name can be saved under Settings → Internet provider. Clear the IP to resume detection. Manual IP entry does not select traffic sensors. Use Source mappings for that.
+
+The globe uses the same WAN measurements as the gateway. Tap it for the full IP and data source. Open More to reach Router, Mesh and Events. Analytics contains the health details. Use Reset to return to the default viewing angle if a rotated view puts links behind devices.
