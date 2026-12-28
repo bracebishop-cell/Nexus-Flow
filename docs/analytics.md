@@ -6,19 +6,19 @@ Update Nexus Flow through HACS, restart Home Assistant and refresh the dashboard
 
 | View | What to do |
 | --- | --- |
-| Overview | Tap a device to isolate its model. Open Mesh to inspect dependencies. Filter → Traffic heatmap changes line width and colour using known capacity. Grey indicates missing utilisation. Warnings, selection and outages take priority. |
-| Analytics → Now | Expand the health score, inspect possible causes or tap an affected path. A failed upstream node lists devices that might depend on it. Inferred connections can overstate impact. |
-| ISP | Review sampled availability, latency, loss, jitter, outage durations and power readings at outage onset. A failed internet check can also mean local equipment or the check itself failed. |
+| Overview | Tap a device to isolate its model. Expand Device information to see downstream devices. Filter → Traffic heatmap changes line width and colour using known capacity. Grey indicates missing utilisation. Warnings, selection and outages take priority. |
+| Analytics → Health | Expand the health score, inspect possible causes or tap an affected path. A failed upstream node lists devices that might depend on it. Inferred connections can overstate impact. |
+| Internet | Review sampled availability, latency, loss, jitter, outage durations and power readings at outage onset. A failed internet check can also mean local equipment or the check itself failed. |
 | Traffic | Rank online clients by combined upload and download. Client rates can include local traffic. Compare with WAN saturation and optional flow exports. |
-| Mesh | Check signal, backhaul, dependencies and channel utilisation for each monitored node. |
+| Devices | Check signal, backhaul, dependencies and channel utilisation for each monitored node. |
 | Services | Follow VPN peers, camera streams, critical devices and power state transitions. |
 | Replay | Play historical connections, scrub through observations or select one client to follow changes of parent. Inferred paths remain estimates. |
 | Floor plan | Choose an image up to 12 MB and place pins by selecting a device and tapping the image. Tap a pin to inspect the live device. Images and pins stay in this browser's local storage. Clear the plan on shared devices. |
-| Sources | Set the ISP speeds, add optional sensors and enable new client notifications. Save changes here to share them across the Home Assistant instance. |
+| Setup → Settings → Advanced sources | Set the ISP speeds, add optional sensors and enable new client notifications. Save changes here to share them across the Home Assistant instance. |
 
 ## Set up the data
 
-1. Confirm internet reachability, WAN rates, latency in ms and packet loss in percent under **Settings → Monitoring**. See [device and port monitoring](device-intelligence.md). Set both subscribed speeds in Mbps under **Analytics → Sources**. A negotiated Ethernet rate may exceed your internet plan.
+1. Confirm internet reachability, WAN rates, latency in ms and packet loss in percent under **Setup → Settings → Monitoring & alerts**. See [device and port monitoring](device-intelligence.md). Set both subscribed speeds in Mbps under **Setup → Settings → Advanced sources**. A negotiated Ethernet rate may exceed your internet plan.
 2. Add VPN tunnel or peer status, handshake age and upload or download sensors to VPN. For power, choose discrete grid availability, Solar Sentinel or inverter mode sensors. Use comma-separated entity IDs for multiple readings. Power snapshots and recent transitions provide timing evidence only.
 3. Add Frigate camera FPS or stream availability. Map a stream directly to its camera under **Link Frigate streams to devices** to include network and upstream health in the alert. Use camera input FPS rather than event detection FPS, which can be zero on a quiet scene.
 4. Assign channel numbers and percentage utilisation per radio node where the integration provides them. A busy channel can mean legitimate traffic. Missing data stays unknown. Placement advice depends on actual signal readings. A weak association cannot prove another access point would be better.

@@ -2,7 +2,7 @@
 
 ## Find a problem
 
-Open **More → Links**. Links marked Down or Warning appear first. Tap a row for the device, its upstream connection, available measurements and recent history. The router row covers the ISP path. **Router interfaces** shows port totals, including unmapped ports. An unplugged spare port can show Down.
+Open **Devices → Filter → Link issues** for Down and Warning links. Tap a row for the device, its upstream connection, available measurements and recent history. The router row covers the ISP path. **Router ports** shows port totals, including unmapped ports. An unplugged spare port can show Down.
 
 On Overview, use **Filter → Connection** to isolate Wi-Fi, Ethernet, unknown connections or clients with link warnings and down links. Combine this with Active for clients transferring data. Leave status on All to catch silent or disconnected clients. Equipment stays visible. The full Links list remains independent of client filters.
 
@@ -21,7 +21,7 @@ Selected paths are highlighted. A router-side Ethernet port can lead to another 
 
 1. In **Settings → Devices & services → MikroTik Extended → Configure**, choose **Custom**. Keep **Interface entities** and **Port traffic sensors** enabled. Enable **Port tracker sensors** and **Port error counters**.
 2. Under **Settings → Devices & services → Entities**, include disabled entities and check the relevant ports. Enable RX and TX errors and drops if needed. Check that the entities report numbers. **Track network devices** adds client identities and can create many entities. Port control switches are unnecessary.
-3. In Nexus Flow, open **Settings → Device mapping**. For a dedicated wired uplink, select its **Link health interface** and save. Automatic uses the detected WAN for the router or an unambiguous mapped port traffic sensor for a device. Keep shared uplinks on the upstream equipment. Mapping the same port to every phone would repeat a shared fault on every client.
+3. In Nexus Flow, open **Setup**. For a dedicated wired uplink, select its **Manual sensor overrides → Dedicated router interface** and save. Automatic uses the detected WAN for the router or an unambiguous mapped port traffic sensor for a device. Keep shared uplinks on the upstream equipment. Mapping the same port to every phone would repeat a shared fault on every client.
 4. For Wi-Fi, enable client tracking and any available signal readings in the integration serving that radio. MikroTik cannot supply individual signal readings for clients on a separate Deco radio. If only a connection band is available, the map can show Wi-Fi while health stays Unknown.
 
 ## How health is evaluated
@@ -30,7 +30,7 @@ The first counter sample sets a baseline. A counter decrease resets it. Increase
 
 Warnings also cover signal at or below −75 dBm, TX quality below 60%, estimated load at or above 80% of known capacity, WAN loss above 2% and WAN latency above 100 ms. These thresholds are diagnostic hints. WAN measurements apply only to the router path. There are no per-client ping probes.
 
-**OK** covers only listed measurements. **Unknown** means none are usable. **Offline** describes a device state. **Down** reflects a down port or offline internet path. Check **More → Events** for changes. Existing offline notifications remain separate.
+**OK** covers only listed measurements. **Unknown** means none are usable. **Offline** describes a device state. **Down** reflects a down port or offline internet path. Check **Analytics → Events** for changes. Existing offline notifications remain separate.
 
 ## Device identity and history
 
@@ -47,3 +47,12 @@ Existing setups can continue using Home Assistant entities alone. For extra evid
 Enter credentials only in Home Assistant. They are saved in the integration's config entry. Turning the option off and submitting clears the connection options. Existing backups may retain earlier values.
 
 Every 45 seconds the reader requests selected fields from DHCP leases, ARP, bridge hosts, Wi-Fi and legacy wireless registrations and interfaces. Unsupported tables are skipped. No router settings are written. A bound lease alone does not establish presence. Reachable ARP or a live registration can provide positive evidence. A failed read clears the direct snapshot and leaves Home Assistant sources available.
+
+## Huawei Router 5G Monitor in access point mode
+
+Nexus Flow reads [Huawei Router 5G Monitor](https://github.com/PlayFaster/ha-huawei-router-5g-monitor) through Home Assistant. It treats each Huawei entry as an access point, leaving the MikroTik as gateway. There is no second login. The adapter reads the existing snapshot and selected sensor states. It does not call Huawei services or import SMS content.
+
+- Open Devices and tap the AP. Device information includes available model, firmware, last boot, reported host counts and Wi-Fi radio status. A Huawei integration warning indicates a problem with data collection. It does not by itself mean that the AP is down.
+- In Setup, select the AP to rename it or confirm its actual upstream device and port. Until you assign the cable, its gateway path is inferred. A manual device with a matching MAC can share the detected readings.
+- The adapter can use a recent coordinator snapshot even without separate client trackers. It looks for active wireless stations or recent connected trackers marked wireless. Snapshot observations expire after five minutes. Matching MACs share a device. Explicit assignments take precedence.
+- A LAN host count can include hosts elsewhere on the same network. Counts alone cannot identify which cameras are connected by Wi-Fi. If the firmware exposes no associations, set the client uplink manually in Setup. Cellular signal and mobile data usage do not describe the AP's Wi-Fi health or broadband usage.

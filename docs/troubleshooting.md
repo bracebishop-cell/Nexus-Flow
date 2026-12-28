@@ -5,7 +5,7 @@
 | Symptom | First check |
 | --- | --- |
 | The sidebar item is missing | Sign in as an administrator. Confirm Nexus Flow is loaded under Devices & services, refresh your browser and check the sidebar visibility settings. |
-| Only the gateway is visible | In Developer tools → States, look for enabled device trackers. In Nexus Flow → Settings → Device mapping, choose Add another entity for a missing tracker. |
+| Only the gateway is visible | In Developer tools → States, look for enabled device trackers. In Nexus Flow → Setup, choose Link or restore an entity for a missing tracker. |
 | Internet says Unknown | Select a separate binary sensor that tests an external destination. A WAN port link only describes that port. |
 | WAN rates are blank | Use a rate sensor with a unit such as bit/s or Mbps. A total in GB cannot show current throughput. |
 | A phone stays on one Deco | Set its parent to Automatic. Check that the source tracker updates its Deco MAC when the phone moves. |

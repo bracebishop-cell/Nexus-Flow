@@ -27,7 +27,7 @@ let db, call, cat = [],
 const esc = x => String(x ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'),
     fmt = x => x ? x.join(' ') : '—',
     stamp = x => x ? new Date(x * 1000).toLocaleString() : '—'
-const tabs = ['Map', 'Devices', 'Mesh', 'Router', 'Links', 'Analytics', 'Events', 'Settings','Setup']
+const tabs = ['Map','Devices','Analytics','Setup']
 const keys = ['router', 'internet', 'download', 'upload', 'latency', 'loss', 'cpu', 'memory', 'temperature', 'uptime']
 const titles = ['Gateway connectivity', 'Internet reachability', 'WAN download rate', 'WAN upload rate', 'Latency', 'Packet loss', 'Router CPU', 'Router memory', 'Temperature', 'Uptime']
 
@@ -43,26 +43,10 @@ const navIcons={
     Devices:'M12 17H3V4h16v5 M6 21h6 M9 17v4 M15 11h7v10h-7z',
     Analytics:'M3 20V4 M3 20h18 M6 15l5-6 4 3 6-8',
     Setup:'M9 2h6v6H9zM2 16h6v6H2zM16 16h6v6h-6zM12 8v4M5 16v-4h14v4',
-    Settings:'M4 6h4m4 0h8M4 12h10m4 0h2M4 18h3m4 0h9 M8 4h4v4H8zM14 10h4v4h-4zM7 16h4v4H7z',
-    More:'M4 12h1m6 0h1m6 0h1',
-    Router:'M3 12h18v8H3zM6 12V5m12 7V5M6 16h1m3 0h1',
-    Mesh:'M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4m-7 4v-4h14v4',
-    Events:'M12 7v5l3 2M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9'
 }
 function navigation(){
-    const secondary=['Links','Router','Mesh','Events','Settings']
-    const button=n=>{
-        const more=n==='More',active=more?secondary.includes(tab):n===tab
-        const action=more?'id="moreBtn" aria-expanded="false" aria-controls="moreList" onclick="menuMore()"':'onclick="switchTab(tabs['+tabs.indexOf(n)+'])"'
-        return '<button '+action+(active?' class="active" aria-current="page"':'')+'><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(more?3:1.8)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+navIcons[n]+'"/></svg>'+(n==='Map'?'Overview':more&&active?tab:n)+'</button>'
-    }
-    $('tabs').innerHTML=['Map','Devices','Analytics'].map(button).join('')+'<div class=more>'+button('More')+'<div hidden id=moreList>'+secondary.map(button).join('')+'</div></div>'+button('Setup')
+    $('tabs').innerHTML=tabs.map((n,i)=>'<button onclick="switchTab(tabs['+i+'])"'+(n===(tab==='Settings'?'Setup':tab)?' class="active" aria-current="page"':'')+'><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+navIcons[n]+'"/></svg>'+(n==='Map'?'Overview':n)+'</button>').join('')
 }
-function menuMore(open=$('moreList').hidden){
-    $('moreList').hidden=!open
-    $('moreBtn').setAttribute('aria-expanded',String(open))
-}
-document.addEventListener('click',e=>{if($('moreList')&&!e.target.closest('.more'))menuMore(false)})
 function fullView(on=!document.body.classList.contains('big')){
     document.body.classList.toggle('big',on)
     $('expand').setAttribute('aria-label',$('expand').title=on?'Exit full view':'Full view')
@@ -76,13 +60,16 @@ function toggleMotion(on=!moving){
 toggleMotion(moving)
 
 function switchTab(t) {
+    if(t===tab&&db){if(t==='Map'&&openId)closeCard();return}
+    if(tab==='Settings'&&$('preferences')?.dataset.dirty&&!confirm('Discard unsaved settings?'))return
     if(t!==tab&&tab==='Setup'&&!departStudio())return
     if(t!==tab){clearInterval(replayTimer);replayTimer=null;lens=0}
     if(openId && tab==='Map')closeCard()
     tab = t
+    window.scrollTo(0,0)
     navigation()
     if(t!=='Map') fullView(false)
-    if(t==='Settings') settingsPanel=openId && openId!=='isp'?'mapping':'provider'
+    if(t==='Settings')settingsPanel='provider'
     $('overview').hidden = t !== 'Map';
     $('extra').hidden = t === 'Map'
     if (!db) return
@@ -129,12 +116,18 @@ function inspect(i) {
 function showCard(resetForm = false) {
     let n = db.nodes.find(v=>v.id===openId) || nodes[chosen];
     if (!n) return
-    $('web').hidden=n.role==='isp'
-    $('drawer').lastElementChild.firstElementChild.textContent=n.role==='isp'?'ISP settings':'Edit device mapping'
+    const ports=$('portDetails')
+    ports.hidden=n.role!=='router'
+    if(!ports.hidden){
+        const expanded=$('routerSensors')?.open
+        ports.innerHTML=portDetails()
+        if(expanded&&$('routerSensors'))$('routerSensors').open=true
+    }
+    $('drawer').lastElementChild.firstElementChild.textContent=n.role==='isp'?'ISP settings':'Edit in setup'
     focusPanel(n)
     trafficCard(n)
     $('name').textContent = n.name;
-    $('subtitle').textContent = n.entity || n.evidence || 'Assign gateway connectivity in Settings'
+    $('subtitle').textContent = n.huawei?'Huawei 5G · Access point':n.entity || n.evidence || n.kind || ''
     let rows = {
         'Status': n.status,
         'Source': n.provider,
@@ -160,6 +153,14 @@ function showCard(resetForm = false) {
         'Router client RX': n.router_rates?.[0] && fmt(n.router_rates[0]),
         'Router client TX': n.router_rates?.[1] && fmt(n.router_rates[1]),
         'Firmware': n.firmware,
+        'Huawei update':n.huawei?.updated?stamp(n.huawei.updated):undefined,
+        'Last boot':n.huawei?.uptime_timestamp?new Date(n.huawei.uptime_timestamp).toLocaleString():undefined,
+        'Uptime (seconds)':n.huawei?.uptime_timestamp?undefined:n.huawei?.uptime,
+        'Reported hosts':n.huawei?.total_connected,
+        'Reported wired':n.huawei?.wired_connected,
+        'Reported Wi-Fi':n.huawei?.wifi_users,
+        '2.4 GHz radio':n.huawei?.wifi24g_status,
+        '5 GHz radio':n.huawei?.wifi5g_status,
         'Network': n.ssid,
         'Download': n.rates?.[0] ? fmt(n.rates[0]) : '',
         'Upload': n.rates?.[1] ? fmt(n.rates[1]) : '',
@@ -167,7 +168,7 @@ function showCard(resetForm = false) {
         MAC: n.mac,
         Connection: n.link,
         Signal: n.signal,
-        'Last state change': stamp(n.last),
+        'Last state change': n.huawei?undefined:stamp(n.last),
         'Also reported by': n.also
     }
     if (n.role !== 'client') { rows['Local download']=rows.Download; rows['Local upload']=rows.Upload; delete rows.Download; delete rows.Upload }
@@ -176,14 +177,16 @@ function showCard(resetForm = false) {
         delete rows.Download;
         delete rows['Router client RX']; delete rows['Router client TX']; delete rows.Upload
     }
-    if (n.role !== 'client') rows['Online clients'] = db.nodes.filter(v => v.parent === n.id && v.role === 'client' && v.status === 'Online').length
+    if (n.role !== 'client' && n.role!=='isp') rows['Mapped online clients'] = db.nodes.filter(v => v.parent === n.id && v.role === 'client' && v.status === 'Online').length
     if(n.role==='router')rows['Active WAN']=db.metrics.sources?.wan;
-    if (n.role === 'router') keys.slice(2).forEach((k, i) => rows[titles[i + 2]] = fmt(db.metrics[k]))
+    if (n.role === 'router') keys.slice(6).forEach((k, i) => rows[titles[i + 6]] = fmt(db.metrics[k]))
     if(n.role==='isp') rows={Internet:n.status,'WAN IP':n.ip||'Unavailable','Address source':n.evidence,'Active interface':db.metrics.sources.wan||'Unknown'}
     const h=n.direct||{},p=n.profile||{}
     $('linkHealth').innerHTML=linkSummary(n.role==='isp'?db.nodes[0]:n)
     $('profileDetails').innerHTML=profileDetails(n)
     Object.assign(rows,{
+       'Wi-Fi channel':n.radio?.[0],'Channel use (%)':n.radio?.[1],'Radio signal (dBm)':n.radio?.[2],
+       'Downstream devices': joinNames(insights().deps[n.id]||[]),
        'Category':n.kind,'Classification':n.confidence,'Model evidence':n.model_reason,'Vendor':n.vendor,'MAC type':n.mac_type,
        'Hostname':n.hostname,'Discovery':n.discovery,'Router tables':h.sources?.join(' · '),
        'Bridge port':h.bridge_port,'Bridge':h.bridge,'VLAN':h.vlan,'ARP':h.arp,'ARP interface':h.arp_interface,
@@ -203,29 +206,10 @@ function showCard(resetForm = false) {
     $('go').hidden = !n.url;
     $('go').removeAttribute('href')
     if (n.url) $('go').href = n.url
-    $('target').textContent = n.url || 'No management URL configured'
+    $('web').hidden=!n.url||n.role==='isp'
     if(resetForm) $('drawer').querySelectorAll('details').forEach(el=>el.open=false)
-    if (resetForm) {
-        $('edit').open = false;
-        $('url').value = n.url || '';
-        $('drawer').scrollTop = 0
-    }
+    if(resetForm)$('drawer').scrollTop=0
 }
-async function changeUrl(value) {
-    let cfg = structuredClone(db.cfg),
-        id = openId || nodes[chosen].id
-    cfg.devices[id] = {
-        ...cfg.devices[id],
-        url: value
-    }
-    if (await save(cfg)) showCard(true)
-}
-$('urlForm').onsubmit = e => {
-    e.preventDefault();
-    changeUrl($('url').value.trim())
-}
-$('clear').onclick = () => changeUrl('')
-
 function communicating(n) {
     return n.status==='Online' && Boolean(n.flow?.rates?.some(rate=>rate?.[0]>0))
 }
@@ -247,6 +231,7 @@ function matches(n){
 }
 function visibleDevice(n){
     if(n.role==='client')return matches(n)
+    if(mediumFilter==='Link issues'&&!['Down','Warning'].includes(n.health.grade))return false
     return [n.name,n.ip,n.mac,n.entity].join(' ').toLowerCase().includes(search.trim().toLowerCase())
 }
 function chooseFilter(next,upstream='',query='',medium=''){
@@ -302,21 +287,14 @@ function display() {
     chosen = Math.max(0, nodes.findIndex(n => n.id === openId))
     if (openId && openId!=='isp' && !all.some(n=>n.id===openId)) closeCard()
     let m = db.metrics
-    let checks = all.filter(n => n.role !== 'client' || n.critical).map(n => n.status)
-    if (db.cfg.map.internet || m.sources?.automatic?.internet) checks.push(m.internet)
-    if (m.loss && m.loss[1] === '%') checks.push(m.loss[0] <= 2 ? 'Online' : 'Offline')
-    if (m.latency && m.latency[1] === 'ms') checks.push(m.latency[0] <= 100 ? 'Online' : 'Offline')
-    let known = checks.filter(v => v !== 'Unknown'),
-        score = known.length ? Math.round(100 * known.filter(v => v === 'Online').length / known.length) : null
     $('health').textContent=m.internet
     $('health').style.color=m.internet==='Offline'?'#ff8a8a':m.internet==='Online'?'':'#b1c2cf'
     $('count').textContent=active.length+' / '+clients.length
     for(const [id,v] of [['down',m.download],['up',m.upload]]){
         $(id).innerHTML=v?String(Number(v[0].toFixed(v[0]<1?3:2)))+' <em>Mbps</em>':'—'
     }
-    db.healthScore=score
     if (openId) showCard()
-    if (tab !== 'Setup' && tab !== 'Settings' && tab !== 'Map' && !(tab==='Analytics' && lens>=5)) other()
+    if (tab !== 'Setup' && tab !== 'Settings' && tab !== 'Map' && !(tab==='Analytics' && [5,6].includes(lens))) other()
 }
 
 function jump(j) {
@@ -358,6 +336,7 @@ function heading(title,note,actions=''){
 }
 function ratePair(n){
     const rates=n.status==='Offline'?[]:n.flow?.rates||[]
+    if(!rates.some(Boolean))return ''
     return '<span class=pair>↓ '+esc(fmt(rates[0]))+' <span>↑ '+esc(fmt(rates[1]))+'</span></span>'
 }
 const mediumIcon=link=>link==='Wi-Fi'?'M2 8q10-9 20 0M5 12q7-6 14 0M9 16q3-3 6 0M12 20h.1':'M4 4h16v12h-5v4H9v-4H4zM8 4v5m4-5v5m4-5v5'
@@ -371,7 +350,9 @@ function linkBadge(h){
 function linkSummary(n){
     const h=n.health
     if(!h)return ''
-    return '<div class=linkHealth><div class=between><strong>Link health</strong>'+linkBadge(h)+'</div><small>'+mediumBadge(n)+esc([h.port,...h.issues,...h.data].filter(Boolean).join(' · ')||'No link measurements')+'</small></div>'
+    const hw=n.huawei
+    const note=hw?(!hw.fresh?'Huawei data is stale or unavailable':hw.integration_health==='on'?'Huawei reports an integration issue. Some readings may be missing.':!hw.stations?'No active Wi-Fi associations reported. LAN totals may include other devices.':''):''
+    return '<div class=linkHealth>'+(note?'<small class=Warning>'+note+'</small>':'')+'<div class=between><strong>Link health</strong>'+linkBadge(h)+'</div><small>'+mediumBadge(n)+esc([h.port,...h.issues,...h.data].filter(Boolean).join(' · ')||'No link measurements')+'</small></div>'
 }
 function duration(seconds){
     if(seconds<60)return Math.floor(seconds)+'s'
@@ -403,17 +384,12 @@ function profileDetails(n){
         (p.history?.length?'<h3>Device history</h3>'+p.history.slice(0,10).map(([t,label])=>'<p>'+esc(label)+'<br><small>'+esc(stamp(t))+'</small></p>').join(''):'')+
         (p.daily?'<h3>Estimated transfers</h3><small>Sampled traffic · gaps excluded</small>'+Object.entries(p.daily).reverse().map(([date,v])=>'<p>'+esc(date)+'<br>'+usage(v)+'</p>').join(''):'')
 }
-function linkPage(){
-    const list=db.nodes.map((n,i)=>[n,i])
-    const priority=['Down','Warning','Offline','Unknown','OK']
-    list.sort(([a],[b])=>priority.indexOf(a.health.grade)-priority.indexOf(b.health.grade))
+function portDetails(){
     const ports=Object.entries(db.metrics.ports||{})
+    const sensors=cat.filter(x=>x[2]?.includes('mikrotik')&&x[0].startsWith('sensor.'))
+    const raw=sensors.length?'<details id=routerSensors><summary>All MikroTik sensors</summary>'+sensors.map(r=>'<div class=sensor><span>'+esc(r[1])+'<small>'+esc(r[0])+'</small></span><strong>'+esc(r.slice(3).join(' '))+'</strong></div>').join('')+'</details>':''
     const warn=ports.filter(([k,v])=>v.issues.length).length
-    return heading('Link health','Port changes and new counter increases stay flagged for 5 minutes.')+
-      '<div class=tiles>'+tile('Links to check',list.filter(([n])=>['Down','Warning'].includes(n.health.grade)).length)+tile('Ports flagged',warn)+'</div>'+
-      '<details><summary>How to read the map</summary><p>Blue dashed lines indicate Wi-Fi. Mint solid lines indicate Ethernet. Violet paths are inferred. Amber means check this link. Red means offline or down. OK covers available measurements only. Unknown means no usable measurements.</p><p>Signal at or below −75 dBm, TX quality below 60%, or load at 80% can trigger a warning. Port errors and drops refer to the entire interface. Unused ports may be down.</p></details>'+
-      '<div class=cards>'+list.map(([n,i])=>'<button class="unit healthUnit" onclick="jump('+i+')"><strong>'+esc(n.name)+'</strong><small>'+esc(n.role==='router'?'ISP':db.nodes.find(d=>d.id===n.parent)?.name||'Unassigned')+'</small>'+linkSummary(n)+'</button>').join('')+'</div>'+
-      '<h2>Router interfaces</h2>'+(ports.map(([k,v])=>'<div class=sensor><span><strong>'+esc(k)+'</strong><small>'+esc(v.issues.join(' · ')||(v.up?'Up':'Monitoring'))+'</small></span><span>Errors ↓ '+esc(v['rx-error']??'—')+' ↑ '+esc(v['tx-error']??'—')+'<br>Drops ↓ '+esc(v['rx-drop']??'—')+' ↑ '+esc(v['tx-drop']??'—')+'</span></div>').join('')||'<p>Enable MikroTik Extended port trackers and error counters or configure the optional RouterOS connection.</p>')
+    return '<summary>Router ports'+(warn?' · '+warn+' flagged':'')+'</summary><small>Recent changes stay flagged for five minutes. Unused ports may be down.</small>'+(ports.map(([k,v])=>'<div class=sensor><span><strong>'+esc(k)+'</strong><small>'+esc(v.issues.join(' · ')||(v.up?'Up':'Monitoring'))+'</small></span><span>Errors ↓ '+esc(v['rx-error']??'—')+' ↑ '+esc(v['tx-error']??'—')+'<br>Drops ↓ '+esc(v['rx-drop']??'—')+' ↑ '+esc(v['tx-drop']??'—')+'</span></div>').join('')||'<p>Enable MikroTik Extended port trackers and error counters or configure the optional RouterOS connection.</p>')+raw
 }
 function drawMedium(ctx,n,X,Y,k){
     if(!['Wi-Fi','Ethernet'].includes(n.medium))return
@@ -427,28 +403,29 @@ function drawMedium(ctx,n,X,Y,k){
     ctx.restore()
 }
 
-function inventory(mesh){
-    const list=db.nodes.map((n,i)=>[n,i]).filter(([n])=>mesh?['main','deco'].includes(n.role):visibleDevice(n))
+function inventory(){
+    const list=db.nodes.map((n,i)=>[n,i]).filter(([n])=>visibleDevice(n))
     const count=list.filter(([n])=>n.status==='Online').length
-    let body=heading(tab,count+' online · '+list.length+' shown',mesh?'':'<button onclick="openFilter()">Filter · '+filterText()+'</button>')
-    body+='<div class="'+(mesh?'cards':'inventory')+'">'
+    let body=heading(tab,count+' online · '+list.length+' shown','<button onclick="openFilter()">Filter · '+filterText()+'</button>')
+    body+='<div class=inventory>'
     for(const [n,i] of list){
         const parent=db.nodes.find(x=>x.id===n.parent)
         const link=n.role==='router'?'Internet':parent?.name||'Unassigned'
-        const hint=[link,n.inferred?'Inferred':n.link].filter(Boolean).join(' · ')
-        const sub=[n.kind,n.ip||n.mac,n.role==='router'?'Gateway':n.role==='main'?'Main Deco':n.role==='deco'?'Satellite':''].filter(Boolean).join(' · ')
+        const hint=[link,n.inferred?'Inferred':n.link===n.medium?'':n.link].filter(Boolean).join(' · ')
+        const sub=[n.role==='main'?'Main Deco':n.role==='deco'?'Satellite':n.kind,n.ip||n.mac].filter(Boolean).join(' · ')
         const icon='<span class=glyph>'+glyph(glyphs[n.asset]||'M3 4h18v16H3zM8 12h8')+'</span>'
         const name='<span class=identity><strong>'+esc(n.name)+'</strong><small>'+esc(sub)+'</small></span>'
-        body+='<button class="unit '+(mesh?'mesh':'')+'" onclick="jump('+i+')">'+icon+name+badge(n)+
+        body+='<button class="unit" onclick="jump('+i+')">'+icon+name+badge(n)+
           '<span class=routeLine>'+mediumBadge(n)+esc(hint)+'</span>'+ratePair(n)
-        if(mesh){
+        if(['main','deco'].includes(n.role)){
             const attached=n.reported_clients?.[0]??db.nodes.filter(d=>d.parent===n.id&&d.role==='client'&&d.status==='Online').length
-            body+='<span class=summaryLine>'+esc(attached)+' clients · '+esc(n.backhaul?fmt(n.backhaul)+' link':n.radio5?'5 GHz signal '+n.radio5:'Link speed unknown')+'</span>'
+            body+='<span class=summaryLine>'+esc(attached)+(Number(attached)===1?' client':' clients')+esc(n.backhaul?' · '+fmt(n.backhaul)+' link':n.radio5?' · 5 GHz signal '+n.radio5:'')+'</span>'
         }
+        if(['Down','Warning'].includes(n.health.grade))body+='<span class="issue '+n.health.grade+'">'+esc(n.health.issues.join(' · ')||n.health.grade)+'</span>'
         body+='</button>'
     }
     const archive=db.metrics.archive||[]
-    const old=!mesh && archive.length && mode===0 && !search && !parentFilter && !mediumFilter?'<details><summary>Previously seen · '+archive.length+'</summary>'+archive.map(n=>'<div class=sensor><span>'+esc(n.name)+'<small>'+esc(n.mac)+'</small></span><small>'+esc(stamp(n.seen))+'</small></div>').join('')+'</details>':''
+    const old= archive.length && mode===0 && !search && !parentFilter && !mediumFilter?'<details><summary>Previously seen · '+archive.length+'</summary>'+archive.map(n=>'<div class=sensor><span>'+esc(n.name)+'<small>'+esc(n.mac)+'</small></span><small>'+esc(stamp(n.seen))+'</small></div>').join('')+'</details>':''
     return body+'</div>'+old+(list.length?'':'<p>No matching devices.</p>')
 }
 function chart(samples,index,key){
@@ -457,7 +434,7 @@ function chart(samples,index,key){
     const color=['#54e9c5','#88b5ff','#c59aff','#ffad7e'][index]
     const label=['Download','Upload','Latency','Packet loss'][index]
     let html='<section class=plot style="--line:'+color+'"><small>'+label+'</small><strong>'+esc(fmt(current))+'</strong>'
-    if(!values.length)return html+'<p>'+(current?'Waiting for the next sample.':'Select a sensor in Settings → Monitoring.')+'</p></section>'
+    if(!values.length)return current?html+'</section>':''
     const peak=Math.max(...values),mean=values.reduce((a,b)=>a+b,0)/values.length
     const start=Date.now()/1000-hours*3600
     let path='',last=null
@@ -474,14 +451,9 @@ function classicCharts(){
     const ss=db.samples.filter(s=>s[0]>=Date.now()/1000-hours*3600)
     const known=ss.filter(s=>s[1]!=='Unknown')
     const availability=known.length?(known.filter(s=>s[1]==='Online').length*100/known.length).toFixed(1)+'%':'—'
-    return heading('Recent readings',ss.length+' minute samples','<div class=pills>'+[1,6,24].map(h=>'<button class="'+(h===hours?'active':'')+'" onclick="hours='+h+';other()">'+h+'h</button>').join('')+'</div>')+
-      '<div class=tiles>'+tile('Availability checks',db.healthScore==null?'—':db.healthScore+'%')+tile('Internet availability',availability)+'</div><div class=cards>'+keys.slice(2,6).map((k,i)=>chart(ss,i,k)).join('')+'</div><details><summary>How these readings work</summary><p>Health uses known infrastructure and critical device states, internet status, latency up to 100 ms and loss up to 2%. Availability excludes unknown internet samples. Gaps indicate missing data.</p></details>'
-}
-function routerView(){
-    const m=db.metrics
-    return heading(db.nodes[0].name,m.sources.wan||'WAN interface unknown','<button onclick="jump(0)">Inspect ↗</button>')+
-        '<div class=tiles>'+keys.slice(2).map((key,i)=>tile(titles[i+2],fmt(m[key]))).join('')+'</div>'+
-        '<details id=diagnostics><summary>Interface and router sensors</summary>'+cat.filter(x=>x[2].includes('mikrotik')&&x[0].startsWith('sensor.')).map(r=>'<div class=sensor><span>'+esc(r[1])+'<small>'+esc(r[0])+'</small></span><strong>'+esc(r.slice(3).join(' '))+'</strong></div>').join('')+'</details>'
+    const charts=keys.slice(2,6).map((k,i)=>chart(ss,i,k)).join('')
+    return heading('Recent readings',known.length?availability+' internet availability':'Waiting for internet samples','<div class=pills>'+[1,6,24].map(h=>'<button class="'+(h===hours?'active':'')+'" onclick="hours='+h+';other()">'+h+'h</button>').join('')+'</div>')+
+      '<div class=cards>'+(charts||'<p>Choose sensors in Setup → Settings → Monitoring.</p>')+'</div><details><summary>How these readings work</summary><p>Availability excludes unknown internet samples. Gaps indicate missing data.</p></details>'
 }
 function timeline(){
     const events=db.events.filter(e=>eventFilter==='All'||e[2].startsWith(eventFilter))
@@ -495,7 +467,7 @@ function timeline(){
 }
 function other(){
     const opened=[...$('extra').querySelectorAll('details')].filter(el=>el.open).map(el=>el.querySelector('summary')?.textContent)
-    $('extra').innerHTML=tab==='Devices'||tab==='Mesh'?inventory(tab==='Mesh'):tab==='Links'?linkPage():tab==='Router'?routerView():tab==='Analytics'?analytics():timeline()
+    $('extra').innerHTML=tab==='Devices'?inventory():analytics()
     for(const el of $('extra').querySelectorAll('details'))if(opened.includes(el.querySelector('summary')?.textContent))el.open=true
 }
 function options(list, v) {
@@ -505,65 +477,32 @@ function options(list, v) {
 function sourcePanel(){
     const src=db.metrics.sources||{}, counts=src.counts||{}
     const cards=[['TP-Link Deco',counts.tplink_deco],['MikroTik Extended',counts.mikrotik_extended],['Active WAN',src.wan||'Not reported']]
-    return '<div class="sources">'+cards.map(([k,v],j)=>'<div><small>'+k+'</small><strong>'+esc(j===2?v:(v?v+' entities':'Not detected'))+'</strong></div>').join('')+'</div>'
+    const huawei=db.nodes.filter(n=>n.huawei)
+    if(huawei.length)cards.push(['Huawei 5G',huawei.filter(n=>n.huawei.fresh).length+' / '+huawei.length+' reporting'])
+    return '<div class="sources">'+cards.map(([k,v],j)=>'<div><small>'+k+'</small><strong>'+esc(j>=2?v:(v?v+' entities':'Not detected'))+'</strong></div>').join('')+'</div>'
 }
 function autoHint(key){
     const detected=db.metrics.sources?.automatic?.[key] || (key==='router' && db.nodes[0]?.evidence ? db.nodes[0].entity : '')
     return detected?'Auto · '+detected:'Choose entity'
 }
 function settings() {
-    rev = db.revision
-    let config = db.cfg
-    $('extra').innerHTML = sourcePanel()+'<h2>Source mappings</h2><p>Leave a field empty for automatic selection. Your selections take priority. Select an external reachability sensor for an independent internet check.</p><datalist id=entities>' + cat.map(r => '<option value="' + esc(r[0]) + '">' + esc(r[1] + ' · ' + r[2] + ' · ' + r[4]) + '</option>').join('') + '</datalist><div class=fields>' + keys.map((k, j) => '<label>' + titles[j] + '<input list=entities id=m' + j + ' value="' + esc(config.map[k]) + '" placeholder="' + esc(autoHint(k)) + '"><small>'+esc(config.map[k]?'Manual override':autoHint(k))+'</small></label>').join('') + '</div><p><label><input type=checkbox id=alerts ' + (config.alerts ? 'checked' : '') + '> Home Assistant notifications for infrastructure and critical devices offline for two minutes</label></p><button onclick="saveMetrics()">Save monitoring</button><h2>Device mapping</h2><p>Choose a tracker below or enter a connectivity entity. Assign the main Deco first, then satellites and clients. Dotted violet lines show inferred paths. Select Unassigned to hide a link.</p><select id=existing onchange="editDevice(this.value)">' + options([...db.nodes.map(n => [n.id, n.name + ' · ' + n.role]), ...Object.keys(config.devices).filter(k => !db.nodes.some(n => n.id === k)).map(k => [k, k + ' · override']), ['', 'Add another entity…']], openId || 'gateway') + '</select><div id=form></div>'
-    const isp=db.metrics.sources.isp
-    $('extra').insertAdjacentHTML('afterbegin','<h2>Internet provider</h2><div class=fields><label>ISP name<input id=ispName maxlength=64 placeholder="ISP" value="'+esc(config.isp_name)+'"></label><label>WAN IP address<input id=wanIp maxlength=64 placeholder="Automatic" value="'+esc(config.wan_ip)+'"></label></div><p>'+esc(isp.source)+' · '+esc(isp.ip||'No address')+'. Leave the address blank for automatic detection. A WAN address may be private.</p><button onclick="saveMetrics()">Save settings</button>')
-    editDevice($('existing').value)
-    const sections=[['provider','Internet provider'],['monitor','Monitoring'],['mapping','Device mapping']]
-    const root=$('extra'),elements=[...root.children]
-    root.innerHTML=heading('Settings','Saved in Home Assistant')+'<div id=preferences></div>'
-    const direct=db.metrics.direct
-    const routerInfo=document.createElement('details')
-    routerInfo.innerHTML='<summary>RouterOS · '+esc(direct.status)+'</summary><p>Optional read-only connection. Open Home Assistant → Settings → Devices & services → Nexus Flow → Configure. Use a dedicated read-only account. '+esc(direct.transport||'')+'</p><small>'+esc(direct.tables.join(' · '))+'</small>'
-    root.append(routerInfo)
-    let current
-    for(const el of elements){
-        if(el.tagName==='H2'){
-            const i=el.textContent==='Internet provider'?0:el.textContent==='Device mapping'?2:1
-            current=document.createElement('details')
-            current.id=sections[i][0]
-            current.open=current.id===settingsPanel
-            current.innerHTML='<summary>'+sections[i][1]+'</summary>'
-            current.ontoggle=e=>{if(e.target.open)settingsPanel=e.target.id}
-            $('preferences').append(current)
-        }else if(el.classList.contains('sources'))root.append(el)
-        else current.append(el)
-    }
-}
-
-function editDevice(id) {
-    let n = db.nodes.find(d => d.id === id),
-        d = db.cfg.devices[id] || {}
-    $('form').innerHTML = '<div class=fields><label>Source<input list=entities id=source ' + (id ? 'readonly' : '') + ' value="' + esc(id) + '"></label><label>Display name<input id=alias maxlength=90 value="' + esc(d.name) + '" placeholder="' + esc(n?.name || 'Automatic') + '"></label>' + (id === 'gateway' ? '' : '<label>Role<select id=role>' + options([
-        ['', 'Automatic'],
-        ['main', 'Main Deco'],
-        ['deco', 'Satellite Deco'],
-        ['client', 'Client'],
-        ['switch','Switch'],['ap','Access point'],['equipment','Other equipment'],['ignore', 'Hide']
-    ], d.role) + '</select></label><label>Uplink<select id=parentId>' + options([
-        ['', 'Automatic'],
-        ['none', 'Unassigned'], ...db.nodes.filter(x => x.id !== id && x.role !== 'client').map(x => [x.id, x.name])
-    ], d.parent) + '</select></label>') + '<label>Icon<select id=icon>' + options([
-        ['', 'Automatic'], ...['Router', 'Deco', 'Laptop', 'Phone', 'TV', 'TV box', 'Tablet', 'Server', 'Camera','Console','Printer','Smart home','Switch','Access point','Desktop','Speaker','Generic'].map((n, i) => [String(i), n])
-    ], String(d.asset ?? '')) + '</select></label><label>Management URL<input id=address type=url value="' + esc(d.url ?? n?.url) + '"></label></div>' + (id==='gateway'?'':'<p>Optional dedicated link sensors · For a router LAN port use TX for download and RX for upload. Leave blank for automatic estimates.</p><div class=fields><label>↓ Download<input list=entities id=downSensor value="'+esc(d.down_sensor)+'"></label><label>↑ Upload<input list=entities id=upSensor value="'+esc(d.up_sensor)+'"></label></div>') + '<p><label><input type=checkbox id=critical ' + (d.critical ? 'checked' : '') + '> Critical device</label></p><button onclick="saveDevice(false)">Save device</button> <button onclick="saveDevice(true)">Reset override</button>'
-    if(id!=='gateway')$('form').insertAdjacentHTML('afterbegin','<label>Link health interface<select id=healthPort>'+options([['','Automatic'],...Array.from(new Set([...Object.keys(db.metrics.ports||{}),d.health_port].filter(Boolean))).map(k=>[k,k])],d.health_port)+'</select></label><small>Only map a dedicated interface. Shared port faults affect the whole branch.</small>')
-
+    rev=db.revision
+    const c=db.cfg,isp=db.metrics.sources.isp
+    const section=(id,label,body)=>'<details name="networkPrefs" id="'+id+'" '+(id===settingsPanel?'open':'')+'><summary>'+label+'</summary>'+body+'</details>'
+    const provider='<div class=fields><label>ISP name<input id=ispName maxlength=64 placeholder="ISP" value="'+esc(c.isp_name)+'"></label><label>WAN IP override<input id=wanIp maxlength=64 placeholder="'+esc(isp.ip||'Automatic')+'" value="'+esc(c.wan_ip)+'"></label></div><small>'+esc(isp.source)+'</small>'
+    const monitor='<p>Leave blank to use detected sensors.</p><div class=fields>'+keys.map((k,j)=>'<label>'+titles[j]+'<input list=intelIds id=m'+j+' value="'+esc(c.map[k])+'" placeholder="'+esc(autoHint(k))+'"></label>').join('')+'</div><label class=checkLine><input type=checkbox id=alerts '+(c.alerts?'checked':'')+'>Notify when equipment or critical devices are offline for two minutes</label>'
+    $('extra').innerHTML=heading('Settings','Shared in Home Assistant','<button onclick="switchTab(tabs[3])">Back to setup</button>')+
+        sourcePanel()+'<form id=preferences oninput="this.dataset.dirty=1" data-revision="'+rev+'" onsubmit="saveIntel(event)">'+
+        section('provider','Internet provider',provider)+section('monitor','Monitoring & alerts',monitor)+section('sources','Advanced sources',sourceView())+
+        '<button class=accent>Save settings</button></form>'
+    $('preferences').querySelectorAll(':scope > details').forEach(d=>d.ontoggle=()=>{if(d.open)settingsPanel=d.id})
 }
 
 function valid(id) {
     return cat.some(x => x[0] === id)
 }
 
-function saveMetrics() {
+function saveMetrics(intel) {
     let c = structuredClone(db.cfg)
     for (let [j, k] of keys.entries()) {
         let v = $('m' + j).value.trim();
@@ -573,35 +512,10 @@ function saveMetrics() {
     c.isp_name=$('ispName').value.trim()
     c.wan_ip=$('wanIp').value.trim()
     c.alerts = $('alerts').checked;
-    save(c, rev)
+    c.intel=intel
+    return save(c, rev)
 }
 
-function saveDevice(remove) {
-    let c = structuredClone(db.cfg),
-        id = $('source').value.trim()
-    if (id !== 'gateway' && !valid(id) && !c.devices[id]) return alert('Choose an entity from the list.')
-    if(c.devices[id]?.static){switchTab('Setup');setupPage(id);return}
-    if (remove) delete c.devices[id]
-    else {
-        let opt = {...c.devices[id],
-            name: $('alias').value.trim(),
-            critical: $('critical').checked,health_port:$('healthPort')?.value||'',
-            url: $('address').value.trim(),
-            role: $('role')?.value || '',
-            parent: $('parentId')?.value || ''
-        }
-        for(const k of ['asset','up_sensor','down_sensor'])delete opt[k]
-        if ($('icon').value !== '') opt.asset = Number($('icon').value)
-        for(const [field,input] of [['down_sensor','downSensor'],['up_sensor','upSensor']]){
-            const v=$(input)?.value.trim()
-            if(!v) continue
-            if(!valid(v) && v!==c.devices[id]?.[field]) return alert('Unknown entity '+v)
-            opt[field]=v
-        }
-        c.devices[id] = opt
-    }
-    save(c, rev)
-}
 async function save(cfg, revision = db.revision) {
     if (busy) return alert('Refreshing data. Please retry in a moment.')
     busy = true
@@ -615,14 +529,7 @@ async function save(cfg, revision = db.revision) {
         db = r;
         rev = r.revision;
         display();
-        if (tab === 'Settings') {
-            let id = $('source').value;
-            settings();
-            if ([...$('existing').options].some(o => o.value === id)) {
-                $('existing').value = id;
-                editDevice(id)
-            }
-        }
+        if(tab==='Settings')settings()
         warn('Saved in Home Assistant');
         return true
     } catch (e) {
@@ -1212,7 +1119,6 @@ document.addEventListener("keydown", e => {
     if (e.key === "Escape") {
         closeCard();
         fullView(false)
-        menuMore(false)
     }
 });
 cv.onwheel = e => {

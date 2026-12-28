@@ -27,7 +27,7 @@ Open **Setup** to build the network in 3D. Drag a connection from a device to it
 
 ## [Network intelligence](docs/analytics.md)
 
-**Analytics → Now** explains the health score and highlights likely causes of network trouble. Check ISP trends, client traffic, mesh links and service health. Replay a roaming event or place devices on a floor plan. Start in **Analytics → Sources** to configure WAN speeds and optional sensors. A separate opt-in NetFlow v5 receiver adds local and external traffic estimates.
+**Analytics → Health** explains the health score and highlights likely causes of network trouble. Check ISP trends, client traffic, mesh links and service health. Replay a roaming event or place devices on a floor plan. Start in **Setup → Settings → Advanced sources** to configure WAN speeds and optional sensors. A separate opt-in NetFlow v5 receiver adds local and external traffic estimates.
 
 ## [Device profiles and link health](docs/device-intelligence.md)
 
@@ -43,7 +43,7 @@ You need a Home Assistant administrator account and existing network entities. N
 
 1. **Install** from [Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration) or [HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration). This is a custom repository. If asked, select **Integration** and restart Home Assistant.
 2. **[Add Nexus Flow](https://my.home-assistant.io/redirect/config_flow_start/?domain=nexus_flow)** under Settings → Devices & services. Refresh your browser and open Nexus Flow in the sidebar.
-3. **Map your sensors** in Nexus Flow → More → Settings. Review the detected sources. Leave automatically matched fields empty or choose specific entities and save monitoring.
+3. **Map your sensors** in Nexus Flow → Setup → Settings. Review the detected sources. Leave automatically matched fields empty or choose specific entities and save monitoring.
 4. **Review the map.** Check the main Deco and satellite uplinks. Leave client uplinks on Automatic to follow roaming.
 
 <details>
@@ -64,14 +64,13 @@ For manual installation, extract the [latest release source ZIP](https://github.
 | View | What you can do |
 | --- | --- |
 | Overview | Drag to rotate 3D Skyline and pinch to zoom. Select a device to trace its route. |
-| Devices | Search by name, entity, IP or MAC. Open a configured device web interface. |
-| More → Mesh | Check Deco status, parent nodes and the connection information each tracker reports. |
-| More → Links | Inspect individual links and MikroTik interface counters. |
-| More → Router | Compare WAN rates, CPU, memory, temperature and uptime. |
-| Analytics | Inspect health, ISP reports, traffic, mesh, services, replay and floor plans. |
-| More → Events | Review the latest 150 device discoveries, status transitions and uplink changes. |
-| Setup | Manage equipment, client wiring, port assignments and optional ping checks. |
-| More → Settings | Save shared mappings, icons, device names, management URLs and alert preferences. |
+| Devices | Search clients, inspect mesh equipment and filter by Link issues. Tap the router to see port counters and sensors. |
+| Analytics | Choose Health, Internet, Traffic, Events, Services, Replay or Floor plan from the report selector. |
+| Setup | Edit wiring, devices, models, web addresses and ping checks. Select Settings for monitoring, provider details, alerts and advanced sources. |
+
+## Huawei 5G in access point mode
+
+[Huawei Router 5G Monitor](https://github.com/PlayFaster/ha-huawei-router-5g-monitor) can supply an AP, local device information and wireless associations alongside MikroTik and Deco. [How matching works](docs/device-intelligence.md#huawei-router-5g-monitor-in-access-point-mode).
 
 ## Automatic monitoring
 
@@ -94,7 +93,7 @@ Read the [configuration guide](docs/setup.md) or [troubleshooting notes](docs/tr
 
 Select the globe for WAN rates, the current address and its source. Nexus Flow looks for a unique address on the active MikroTik WAN interface. When no matching address is available it can use the public address already reported by MikroTik Cloud. The two addresses can differ behind NAT. The dashboard does not send the address to a lookup service.
 
-In **More → Settings → Internet provider**, enter an ISP display name and an optional WAN IP. Clear the address and save to resume automatic detection. The name defaults to ISP. These settings only affect the dashboard.
+In **Setup → Settings → Internet provider**, enter an ISP display name and an optional WAN IP. Clear the address and save to resume automatic detection. The name defaults to ISP. These settings only affect the dashboard.
 
 ### Choose which clients appear
 
@@ -107,14 +106,14 @@ Tap a line or its downstream device. Mint shows download and blue shows upload. 
 | Source | How to read it |
 | --- | --- |
 | WAN sensor | Gateway internet traffic, kept separate from LAN estimates |
-| Mapped sensor | Your dedicated directional rate sensor from Settings → Device mapping |
+| Mapped sensor | Your dedicated directional rate sensor from Setup |
 | Deco client or MikroTik client | Traffic reported for a tracked device |
 | Estimated | Local Deco client subtotal plus the branches below it, each counted once |
 | Partial estimate | Some readings or client counts are missing |
 
 For a dedicated **router LAN port** feeding a Deco, map **TX to download** and **RX to upload** on that Deco. Use rate sensors such as kB/s or Mbit/s. Keep shared bridges, mesh-wide totals and cumulative byte counters out of individual link mappings. For WAN, RX is download and TX is upload.
 
-If a node subtotal is missing, Nexus Flow falls back to known clients. Check each uplink in Settings. Unassigned nodes cannot contribute to an upstream estimate. Local transfers, missing devices and polling delays can make estimates differ from physical port readings. Amber highlights a direction reaching 80% of reported negotiated speed, which alone cannot diagnose congestion.
+If a node subtotal is missing, Nexus Flow falls back to known clients. Check each uplink in Setup. Unassigned nodes cannot contribute to an upstream estimate. Local transfers, missing devices and polling delays can make estimates differ from physical port readings. Amber highlights a direction reaching 80% of reported negotiated speed, which alone cannot diagnose congestion.
 
 The link chart keeps up to 60 minute samples in memory for the first 256 devices and resets on restart. Peaks are sampled. Rankings use the combined reported rates of online tracked clients. Enable client trackers in your source integration to see names.
 

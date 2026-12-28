@@ -1,5 +1,5 @@
 // Network editor. Never send a draft or an unconfirmed ping target to the backend.
-const equipmentNames={switch:'Switch',ap:'Access point',equipment:'Other equipment',main:'Main Deco',deco:'Satellite Deco',router:'Gateway',client:'Client'}
+const equipmentNames={switch:'Switch',ap:'Access point',equipment:'Other equipment',ignore:'Hide device',main:'Main Deco',deco:'Satellite Deco',router:'Gateway',client:'Client'}
 let editKey='',setupRev=0,setupList=[],draftCfg,filterSetup=''
 function setupPage(key=''){
     editKey=key
@@ -16,10 +16,10 @@ function setupPage(key=''){
     if(d.parent&&!upstream.some(([id])=>id===d.parent))upstream.push([d.parent,'Unavailable · '+d.parent])
     const allowed=Object.entries(equipmentNames).filter(([role])=>manual?['switch','ap','equipment'].includes(role):role!=='router')
     const selector=(k,label,items,v)=>'<label>'+label+'<select name="'+k+'">'+options(items,v??d[k])+'</select></label>'
-    $('editor').innerHTML='<div class=between><h2>'+esc(fresh?'New equipment':n.name)+'</h2><button onclick="setupPage()">Cancel</button></div><form id=buildForm onsubmit="storeBuild(event)"><div class=fields>'+
+    $('editor').innerHTML='<div class=between><h2>'+esc(fresh?'New equipment':n.name||key)+'</h2><button onclick="setupPage()">Cancel</button></div><form id=buildForm onsubmit="storeBuild(event)"><div class=fields>'+
       field('name','Display name',n.name||'Office switch','text','maxlength=90 '+(manual?'required':''))+
       (gateway?'':selector('role','Device type',manual?allowed:[['','Automatic'],...allowed],d.role||(manual?'switch':'')))+
-      '</div>'+(fresh?'':monitorSnapshot(n))+'<details id=addresses '+(fresh?'open':'')+'><summary>Address and management</summary><div class=fields>'+
+      '</div>'+(n.id?monitorSnapshot(n):'')+'<details id=addresses '+(fresh?'open':'')+'><summary>Address and management</summary><div class=fields>'+
       field('ip','Fixed IPv4 override',n.ip||'Optional')+field('mac','MAC override',n.mac||'Optional')+
       field('url','Management URL',n.url||'https://…','url')+sensor('tracker','Presence entity')+'</div></details>'+
       (gateway?'':'<h3>Incoming connection</h3><div class=fields>'+selector('parent','Connected to',upstream,d.parent??(fresh?'gateway':''))+selector('link','Medium',[['','Automatic'],['Ethernet','Ethernet'],['Fibre','Fibre'],['Wi-Fi','Wi-Fi']],d.link??(fresh?'Ethernet':''))+

@@ -33,13 +33,13 @@ function mountStudio(){
     studio.placed=structuredClone(draftCfg.positions||{})
     studio.undo=[]
     studio.dirty=false
-    $('extra').innerHTML=heading('Network setup','3D workspace · '+setupList.filter(n=>n.role!=='client').length+' network devices','<button class=accent onclick="studioSelect(\'new\')">+ Equipment</button>')+
+    $('extra').innerHTML=heading('Network setup','3D workspace · '+setupList.filter(n=>n.role!=='client').length+' network devices','<div class=studioTools><button onclick="switchTab(&quot;Settings&quot;)">Settings</button><button class=accent onclick="studioSelect(\'new\')">+ Equipment</button></div>')+
       '<div id=work3><div id=stageBox><div class=studioTools>'+['Select','Move','Connect'].map(m=>'<button data-tool="'+m+'" onclick="setTool(this.dataset.tool)">'+m+'</button>').join('')+
       '<button id=clientLayer onclick="studioClients()">Clients</button></div><div id=stage><canvas id=world aria-label="Interactive network editor. Use the device list for keyboard editing."></canvas><div id=cam><button aria-label="Zoom out" onclick="magnify(.8)">−</button><button onclick="homeStudio()">Fit</button><button aria-label="Zoom in" onclick="magnify(1.25)">+</button></div></div>'+
       '<div id=studioHint role=status></div><div class=studioTools><button id=undoPos onclick="undoPosition()">Undo</button><button onclick="clearPositions()">Auto layout</button><button id=commitPos class=accent onclick="commitPosition()">Save layout</button></div></div>'+
       '<section id=editor></section></div>'
     if(!editKey){
-        $('editor').innerHTML=readerSummary()+'<h3>Find a device</h3><input id=findNode type=search placeholder="Name, IP or MAC" oninput="filterSetup=this.value;listSetup()"><div id=equipmentList></div>'
+        $('editor').innerHTML=readerSummary()+'<h3>Find a device</h3><input id=findNode type=search placeholder="Name, IP or MAC" oninput="filterSetup=this.value;listSetup()"><div id=equipmentList></div>'+entityChooser()
         $('findNode').value=filterSetup;listSetup()
     }
     const canvas=$('world')
@@ -54,7 +54,7 @@ function mountStudio(){
 }
 function hookStudioForm(n,d,fresh,gateway){
     const form=$('buildForm'),fields=form.elements
-    if(n.role==='client'){
+    if(!fresh&&!d.static){
         form.querySelector('.fields').insertAdjacentHTML('beforeend','<label>3D model<select name=asset>'+options([['','Automatic'],...['Router','Deco','Computer','Phone','TV','Streaming box','Tablet','Server','Camera','Console','Printer','Smart home','Switch','Access point','Desktop','Speaker','Generic'].map((x,i)=>[String(i),x])],String(d.asset??''))+'</select><small>'+esc([n.kind,n.confidence,n.model_reason].filter(Boolean).join(' · '))+'</small></label>')
     }
     if(fresh)studioHint('Name the new device, then choose its uplink. Drag in Move mode to place it.')
@@ -255,4 +255,15 @@ function attachParent(n){
     studio.changed=true
     setTool('Select')
     studioHint('Uplink selected · '+n.name+'. Check the ports and save the network.')
+}
+
+function entityChooser(){
+    const missing=Object.keys(db.cfg.devices).filter(id=>!db.nodes.some(n=>n.id===id))
+    const ids=[...new Set([...missing,...cat.map(r=>r[0]).filter(id=>!db.nodes.some(n=>n.id===id))])]
+    return '<details><summary>Link or restore an entity</summary><input id=source list=unlinked placeholder="Home Assistant entity ID"><datalist id=unlinked>'+ids.map(id=>'<option value="'+esc(id)+'"></option>').join('')+'</datalist><button onclick="linkEntity()">Edit in setup</button></details>'
+}
+function linkEntity(){
+    const id=$('source').value.trim()
+    if(!valid(id)&&!Object.hasOwn(db.cfg.devices,id))return alert('Choose an entity from the list.')
+    studioSelect(id)
 }

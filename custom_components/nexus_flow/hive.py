@@ -59,6 +59,11 @@ def fuse(nodes, records, hosts, devices, now, online, metric):
         for d in nodes
         if d["role"] != "client" and mac_key(d["mac"])
     }
+    aps = {
+        n["huawei_key"]: n["id"]
+        for n in nodes
+        if n.get("huawei_key") and n["role"] == "ap"
+    }
     for n in nodes:
         opt = devices.get(n["id"], devices.get(n.get("also"), {}))
         m = mac_key(n["mac"])
@@ -107,6 +112,10 @@ def fuse(nodes, records, hosts, devices, now, online, metric):
                 break
             offer("hostname", a.get("host_name") or a.get("hostname"), 85, src, ts)
             if n["role"] == "client":
+                if (ap := aps.get(r.get("huawei_parent"))) and ap != n["id"]:
+                    offer("parent", ap, 97, src, ts)
+                    offer("link", "Wi-Fi", 97, src, ts)
+                    offer("ssid", a.get("ssid"), 90, src, ts)
                 parent = infrastructure.get(
                     mac_key(a.get("deco_mac") or a.get("ap_mac") or a.get("bssid"))
                 )

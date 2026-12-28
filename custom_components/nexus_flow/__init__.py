@@ -4,7 +4,7 @@ import asyncio
 from . import insights, flows, probes
 import aiooui
 from homeassistant.util import dt as dt_util
-from . import router, discovery, profiles
+from . import router, discovery, profiles, huawei
 from .health import Health
 from datetime import timedelta
 from pathlib import Path
@@ -158,6 +158,9 @@ def records(hass):
             }
         )
     live_clients(rows, hass.data.get("tplink_deco"))
+    huawei.append_access_points(
+        rows, hass.config_entries.async_entries(huawei.DOMAIN), int(time())
+    )
     return rows
 
 
@@ -541,7 +544,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=092",
+        module_url=BASE + "/panel.js?v=093",
         require_admin=True,
     )
     if entry.options.get("collect"):

@@ -9,15 +9,13 @@ main{max-width:1480px;padding:14px 20px}header{padding:0 2px}#mark svg{width:34p
 #tabs button{font-weight:550;display:flex;align-items:center;gap:8px;justify-content:center;border:0;border-radius:9px 9px 0 0;background:transparent;color:#a2b5c9;padding:13px 20px;min-height:44px}
 #tabs svg{height:18px;width:18px}#tabs button:hover,#tabs button.active{color:var(--a);background:#112831}#tabs button.active{box-shadow:inset 0 -2px var(--a)}
 #tabs details{position:relative}#tabs summary{list-style:none}summary::-webkit-details-marker{display:none}
-#moreList{position:absolute;right:0;z-index:8;top:100%;padding:6px;background:#122332;border:1px solid #294355;border-radius:12px;box-shadow:0 12px 35px #0007}
-#tabs #moreList button{width:100%;justify-content:flex-start;border-radius:7px}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:0;background:#0e1c2c;padding:16px 0;border-bottom:1px solid #23364a}
 .stats div{padding-left:clamp(10px,3vw,38px);border-left:1px solid #23364a}.stats div:first-child{border:0}.stats b{display:block;margin-top:4px;font-size:clamp(15px,2vw,23px);font-variant-numeric:tabular-nums;font-weight:600}
 .stats small{font-weight:500}#down,#health{color:#63efd1}#up{color:#94b5ff}.stats em{font-style:normal;font-size:12px;font-weight:400;color:#a4b9ce}
 #scene{height:calc(100dvh - 250px);min-height:530px}#tools{bottom:12px;background:#0c1a29e8;border:1px solid #2b4457;border-radius:16px;padding:2px;gap:0}
 #tools button{font-size:19px;text-align:center;width:40px;height:40px;background:transparent;border:0;padding:0;margin:0}#tools button:hover{color:var(--a);background:#183344}
 body.big .stats{display:none}body.big #scene{height:calc(100dvh - 16px);min-height:0}#notice{font-size:11px}.badge{letter-spacing:0}
-@media(max-width:780px){main{padding:7px}#tabs{margin:6px 0 10px;gap:0;overflow:visible}#tabs>button,#tabs>.more{flex:1;min-width:0}#tabs button{font-size:11px;flex-direction:column;gap:5px;padding:8px 0}#tabs .more>button{width:100%}#tabs #moreList button{padding:10px 17px;flex-direction:row;font-size:14px}
+@media(max-width:780px){main{padding:7px}#tabs{margin:6px 0 10px;gap:0;overflow:visible}#tabs>button{flex:1;min-width:0}#tabs button{font-size:11px;flex-direction:column;gap:5px;padding:8px 0}
 .stats{padding:12px 0}.stats small{font-size:10px}.stats b{font-size:14px}.stats em{font-size:9px;display:block}.stats div{padding-left:8px;min-height:49px}
 #scene{height:calc(100dvh - 205px);min-height:490px}#mark svg{width:29px;height:29px}h1{font-size:18px}#notice{max-width:120px;display:block;text-align:right;font-size:10px}}
 #extra{background:transparent;padding:12px 0 40px;max-width:1100px}
@@ -84,13 +82,22 @@ body.big .stats{display:none}body.big #scene{height:calc(100dvh - 16px);min-heig
 body.focused .stats,body.focused #filterButton,body.focused #tools{display:none}
 body.focused #drawer{width:42%;max-height:78dvh}#quick .tiles{grid-template-columns:1fr 1fr;margin-bottom:6px}#quick .tile{padding:10px}#quick .tile strong{font-size:19px}#drawer details{margin:12px 0;padding:10px;border-radius:12px;background:#0b1829}#drawer summary{cursor:pointer;font-weight:600}
 @media(max-width:740px){#workspace{display:flex;flex-direction:column}#equipmentList{max-height:34vh}#editor{padding:11px}#buildForm .fields{grid-template-columns:1fr}body.focused #split{display:block}body.focused #scene{height:28dvh;min-height:175px}body.focused #drawer{position:relative;width:100%;max-height:none;overflow:visible;border:0;border-radius:0;box-shadow:none}body.focused #drawer .group{top:0;z-index:3}}
-</style><link rel="stylesheet" href="studio.css?v=092">
+.reports{display:flex;align-items:center;gap:14px;margin:0 0 16px;color:#a4b8ce;font-size:14px}
+.reports select{max-width:260px;flex:1;font-weight:600;color:var(--a)}
+.inventory .summaryLine,.inventory .issue{grid-column:2/-1;font-size:13px;margin:0}
+#extra .between{flex-wrap:wrap}
+#preferences>details{margin:12px 0}
+#preferences>button{width:100%;min-height:46px}
+#tabs button{flex:1}
+#portDetails .sensor{flex-wrap:wrap}
+@media(max-width:600px){#extra{padding:12px}.reports select{max-width:none}.inventory .summaryLine,.inventory .issue{grid-column:1/-1}.inventory .pair{border:0;padding:0}.inventory .unit{gap:6px 10px}#tabs button{font-size:12px}}
+</style><link rel="stylesheet" href="studio.css?v=093">
 <main><header><div class=group><button id=menu aria-label="Home Assistant menu">☰</button><div id=mark></div><h1>Nexus <span>Flow</span></h1></div><span class=badge><span id=notice>Connecting…</span></span></header>
 <nav id=tabs aria-label="Network navigation"></nav>
 <section hidden id=extra></section><section id=overview><article>
 <div class=stats><div><small>Internet</small><b id=health></b></div><div><small>Clients shown</small><b id=count></b></div><div><small>↓ Download</small><b id=down></b></div><div><small>↑ Upload</small><b id=up></b></div></div>
 <div id=split><div id=scene><button id=filterButton onclick="openFilter()" aria-label="Filter devices" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="M2 5h20M5 12h14M9 19h6"/></svg><span id=filterValue>All</span></button><canvas id=view aria-label="3D network. Drag or use arrow keys to orbit and tilt. Use plus and minus to zoom." tabindex=0></canvas><div id=tools><button id=motion title="Pause traffic" aria-label="Pause traffic" onclick="toggleMotion()">Ⅱ</button><button aria-label="Zoom out" onclick="zoom(.82)">−</button><button aria-label="Reset view" title="Reset view" onclick="reset()">◎</button><button aria-label="Zoom in" onclick="zoom(1.22)">+</button><button id=expand title="Full view" aria-label="Full view" onclick="fullView()">⛶</button></div></div>
-<aside id=drawer hidden aria-label="Device details"><div class=group><h2 id=name></h2><button onclick="closeCard()">Close ×</button></div><p id=subtitle></p><div id=quick></div><div id=linkHealth></div><section id=traffic style="background:#112538;padding:12px;border-radius:14px;overflow-wrap:anywhere"></section><details><summary>Device information</summary><dl id=data></dl></details><details><summary>Sources and conflicts</summary><div id=sourceInfo></div></details><details><summary>History and usage</summary><div id=profileDetails></div></details><small id=pathTitle>Connection path</small><div id=route></div><section id=web><a id=go target="_blank" rel="noopener noreferrer" hidden>Open web interface ↗</a><p id=target></p><details id=edit><summary>Set web interface URL</summary><form id=urlForm><input id=url type=url placeholder="https://192.168.88.1" aria-label="Management address" required><button>Use URL</button> <button type=button id=clear>Clear</button></form><p>Use a verified HTTP or HTTPS address. Some Deco units share one management page. Saved centrally in Home Assistant.</p></details></section><p><button onclick="const id=openId;switchTab(id==='isp'?'Settings':'Setup');if(id!=='isp')setupPage(id)">Edit device mapping</button></p></aside></div>
+<aside id=drawer hidden aria-label="Device details"><div class=group><h2 id=name></h2><button onclick="closeCard()">Close ×</button></div><p id=subtitle></p><div id=quick></div><div id=linkHealth></div><details id=portDetails hidden></details><section id=traffic style="background:#112538;padding:12px;border-radius:14px;overflow-wrap:anywhere"></section><details><summary>Device information</summary><dl id=data></dl></details><details><summary>Sources and conflicts</summary><div id=sourceInfo></div></details><details><summary>History and usage</summary><div id=profileDetails></div></details><small id=pathTitle>Connection path</small><div id=route></div><section id=web><a id=go target="_blank" rel="noopener noreferrer" hidden>Open web interface ↗</a></section><p><button onclick="const id=openId;switchTab(id==='isp'?'Settings':'Setup');if(id!=='isp')setupPage(id)">Edit device mapping</button></p></aside></div>
 </article></section></main>
 <dialog id=filters aria-labelledby=filterTitle>
 <form id=viewForm onsubmit="applyView(event)">
@@ -102,4 +109,4 @@ body.focused #drawer{width:42%;max-height:78dvh}#quick .tiles{grid-template-colu
 <label>Find a device<input type=search id=query placeholder="Name, IP or MAC address"></label>
 <div class=between><button type=button onclick="chooseFilter(0)">Clear filters</button><button class=accent>Apply filters</button></div>
 </form></dialog>
-<script src="insights.js?v=092"></script><script src="studio.js?v=092"></script><script src="setup.js?v=092"></script><script src="map.js?v=092"></script></html>
+<script src="insights.js?v=093"></script><script src="studio.js?v=093"></script><script src="setup.js?v=093"></script><script src="map.js?v=093"></script></html>

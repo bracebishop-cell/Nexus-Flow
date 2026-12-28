@@ -10,6 +10,7 @@ from .sources import enrich, mac_key, resolve
 
 SOURCES = {
     "manual",
+    "huawei_router_5g",
     "routeros_local",
     "mikrotik_extended",
     "mikrotik_router",
@@ -151,7 +152,9 @@ def build(records, cfg, hosts=None, now=0, tables=None):
         records,
         key=lambda x: (
             x["source"] != "manual",
+            "huawei" not in x,
             "deco" not in x["source"],
+            "huawei_parent" in x,
             x["id"] not in overrides,
             not x["id"].startswith("device_tracker."),
             x["id"],
@@ -336,6 +339,21 @@ def build(records, cfg, hosts=None, now=0, tables=None):
         devices.append(d)
         if len(ident) == 12:
             seen[ident] = d
+    for r in records:
+        if "huawei" not in r:
+            continue
+        ap = seen.get(mac_key(r["a"]["mac"])) or next(
+            (x for x in devices if x["id"] == r["id"]), None
+        )
+        if ap and ap is not gateway:
+            ap.update(
+                huawei=r["huawei"],
+                huawei_key=r["id"],
+                role="ap",
+                model=r["model"] or ap.get("model"),
+                url=r["url"] or ap.get("url"),
+                firmware=r["a"]["sw_version"],
+            )
     for d in devices:
         opt = overrides.get(d["id"], overrides.get(d.get("also"), {}))
         d["name"] = opt.get("name") or d["name"]
@@ -383,6 +401,9 @@ def build(records, cfg, hosts=None, now=0, tables=None):
         ):
             p = "gateway"
             d["evidence"] = "Logical gateway link · intermediate switches unknown"
+        if not p and d.get("huawei_key") and d["role"] == "ap":
+            p = "gateway"
+            d["inferred"] = "Logical gateway path · physical uplink unknown"
         if not p and d["role"] == "main":
             p = "gateway"
         if not p and d["role"] == "deco" and not d["hint"]:

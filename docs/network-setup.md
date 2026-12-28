@@ -34,7 +34,7 @@ Specific model names, reported types, icons, hostnames, device names and current
 
 The 3D workspace shows each incoming link. Edit the downstream device to change that link. Ports are free-text labels, unique per device. Use consistent spelling. An equipment name is sufficient for an unmanaged switch. Optional fields include a management URL, fixed IPv4, MAC, tracker, capacity, traffic sensors and dedicated router health interface. Blank fields use available evidence. A static node may show Unknown while still displaying estimates from its children. Assigning a port label does not provide a counter reading.
 
-One upstream path per node is supported. Cycles and conflicting port assignments are rejected. Parallel cables, redundant links and VLAN topology are outside this model. Reassign children before deleting a static parent. Reset overrides to restore automatic handling for a discovered node. Use **More → Settings** for WAN, advanced mappings and alerts.
+One upstream path per node is supported. Cycles and conflicting port assignments are rejected. Parallel cables, redundant links and VLAN topology are outside this model. Reassign children before deleting a static parent. Reset overrides to restore automatic handling for a discovered node. Use **Setup → Settings** for WAN, advanced mappings and alerts.
 
 ## Source decisions
 

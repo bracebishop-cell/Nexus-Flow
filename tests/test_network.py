@@ -24,6 +24,113 @@ def row(name, mac, **extra):
     )
 
 
+class TestHuawei(unittest.TestCase):
+    def setUp(self):
+        from nf_test.huawei import DOMAIN
+
+        self.mac = "AA:BB:CC:00:11:22"
+        self.entry = types.SimpleNamespace(
+            entry_id="outdoor",
+            unique_id="00aabbccdd01",
+            title="Outdoor Huawei",
+            options={"host": "192.168.0.7"},
+            data={},
+            runtime_data=types.SimpleNamespace(data={}, last_update_success=True),
+        )
+        self.rows = [
+            dict(
+                id="sensor.demo_" + field,
+                entry="outdoor",
+                source=DOMAIN,
+                uid=self.entry.unique_id + "_" + field,
+                a={},
+                last=1000,
+                reported=1000,
+                state=value,
+                name=field,
+            )
+            for field, value in {
+                "total_connected": "15",
+                "wired_connected": "15",
+                "integration_health": "on",
+                "last_updated": "1970-01-01T00:16:40+00:00",
+                "model_name": "CPE",
+                "sw_version": "v2",
+            }.items()
+        ]
+        self.station = dict(
+            MacAddress=self.mac,
+            HostName="Camera",
+            Active="1",
+            IpAddress="192.168.0.11;fe80::1",
+            AssociatedSsid="Outside",
+        )
+
+    def snapshot(self, cfg=None, now=1020):
+        from nf_test.huawei import append_access_points
+
+        rows = self.rows.copy()
+        append_access_points(rows, [self.entry], now)
+        nodes, m = build(rows, cfg or {}, now=now)
+        self.assertIsNone(m["download"])
+        self.assertEqual(nodes[0]["role"], "router")
+        return {n["id"]: n for n in nodes}
+
+    def test_no_phantom_clients(self):
+        self.entry.runtime_data.data = {
+            "lan_host_info": {"Hosts": {"Host": [self.station]}}
+        }
+        nodes = self.snapshot()
+        self.assertEqual(len(nodes), 2)
+        ap = nodes["huawei_ap.outdoor"]
+        self.assertEqual(
+            (ap["ip"], ap["asset"], ap["role"], ap["parent"]),
+            ("192.168.0.7", 13, "ap", "gateway"),
+        )
+        self.assertTrue(ap["inferred"])
+        self.assertEqual(ap["url"], "http://192.168.0.7")
+        self.assertEqual(ap["huawei"]["wired_connected"], "15")
+        self.assertEqual(ap["huawei"]["integration_health"], "on")
+        self.assertEqual(ap["firmware"], "v2")
+        self.assertEqual(ap["status"], "Online")
+
+    def test_wifi_and_freshness(self):
+        self.entry.runtime_data.data = {
+            "wlan_host_list": {"Hosts": {"Host": [self.station]}}
+        }
+        nodes = self.snapshot()
+        cam = next(x for x in nodes.values() if x["role"] == "client")
+        self.assertEqual(
+            (cam["parent"], cam["link"], cam["ip"]),
+            ("huawei_ap.outdoor", "Wi-Fi", "192.168.0.11"),
+        )
+        self.assertEqual(len(self.snapshot(now=1400)), 2)
+        self.entry.runtime_data.last_update_success = False
+        self.assertEqual(len(self.snapshot()), 2)
+        self.entry.runtime_data.last_update_success = True
+        self.station["Active"] = "0"
+        self.assertEqual(len(self.snapshot()), 2)
+
+    def test_merge_and_override(self):
+        self.rows.append(row("camera", self.mac))
+        self.station["InterfaceType"] = "Wireless"
+        self.entry.runtime_data.data = {
+            "lan_host_info": {"Hosts": {"Host": [self.station]}}
+        }
+        nodes = self.snapshot()
+        self.assertEqual(len(nodes), 3)
+        self.assertEqual(nodes["device_tracker.camera"]["parent"], "huawei_ap.outdoor")
+        nodes = self.snapshot(
+            {
+                "devices": {
+                    "device_tracker.camera": {"parent": "gateway", "link": "Ethernet"}
+                }
+            }
+        )
+        self.assertEqual(nodes["device_tracker.camera"]["parent"], "gateway")
+        self.assertEqual(nodes["device_tracker.camera"]["link"], "Ethernet")
+
+
 class TestNetwork(unittest.TestCase):
     def test_discovery(self):
         main = row("base", "A1-00-00-00-00-01", master=True, device_type="deco")
