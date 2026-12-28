@@ -24,7 +24,7 @@ let db, call, cat = [],
     asset = [],
     indices = [],
     coords = [],
-    page = 0,
+
     tab = 'Map',
     busy = false,
     rev = 0,
@@ -84,7 +84,7 @@ function showCard(resetForm = false) {
     if (!n) return
     trafficCard(n)
     $('name').textContent = n.name;
-    $('subtitle').textContent = n.entity || 'Assign gateway connectivity in Settings'
+    $('subtitle').textContent = n.entity || n.evidence || 'Assign gateway connectivity in Settings'
     let rows = {
         'Status': n.status,
         'Source': n.provider,
@@ -158,27 +158,16 @@ $('urlForm').onsubmit = e => {
 }
 $('clear').onclick = () => changeUrl('')
 
-function pageSize() {
-    return innerWidth < 620 ? 5 : innerWidth < 950 ? 8 : 10
-}
-
 function display() {
-    let all = db.nodes,
-        nets = all.filter(n => n.role !== 'client'),
-        clients = all.filter(n => n.role === 'client').sort((a, b) => a.parent.localeCompare(b.parent) || a.name.localeCompare(b.name))
-    let pages = Math.max(1, Math.ceil(clients.length / pageSize()));
-    page = Math.max(0, Math.min(page, pages - 1))
-    nodes = nets.concat(clients.slice(page * pageSize(), (page + 1) * pageSize()))
-    labels = nodes.map(n => n.name.length > 22 ? n.name.slice(0, 21) + '…' : n.name);
+    const all=db.nodes, nets=all.filter(n=>n.role!=='client'),clients=all.filter(n=>n.role==='client')
+    nodes=nets.concat(clients)
+    labels=nodes.map(n=>n.role==='client'?n.name:n.name.replace(/ +Deco$/i,''))
     asset = nodes.map(n => n.asset)
     indices = nodes.map(n => nodes.findIndex(v => v.id === n.parent))
     chosen = Math.max(0, nodes.findIndex(n => n.id === openId))
     if (openId && nodes[chosen].id !== openId) closeCard()
     $('picker').innerHTML = nodes.map(n => '<option>' + esc(n.name) + '</option>').join('');
     $('picker').selectedIndex = chosen
-    $('pages').textContent = 'Clients ' + (page + 1) + ' / ' + pages;
-    $('back').disabled = page === 0;
-    $('next').disabled = page === pages - 1
     let m = db.metrics
     let checks = all.filter(n => n.role !== 'client' || n.critical).map(n => n.status)
     if (db.cfg.map.internet || m.sources?.automatic?.internet) checks.push(m.internet)
@@ -190,8 +179,9 @@ function display() {
     $('health').textContent = 'Internet · ' + m.internet + '   /   Router · ' + all[0].status
     const counts=nets.slice(1).map(n=>n.reported_clients?.[0])
     const meshCount=counts.length && counts.every(Number.isFinite)?counts.reduce((a,b)=>a+b,0):null
-    $('stats').textContent = nets.slice(1).filter(n => n.status === 'Online').length + '/' + (nets.length - 1) + ' Decos online · ' + clients.filter(n => n.status === 'Online').length + '/' + clients.length + ' trackers online' + (meshCount==null?'':' · '+meshCount+' Deco clients') + ' · WAN ↓ ' + fmt(m.download) + '  ↑ ' + fmt(m.upload)
-    $('info').textContent = all.length === 1 ? 'No trackers detected. Add them in Settings.' : all.slice(1).filter(n => !n.parent).length + ' unassigned uplinks'
+    $('stats').textContent = nets.slice(1).filter(n => n.status === 'Online').length + '/' + (nets.length - 1) + ' Decos online · ' + clients.filter(n => n.status === 'Online').length + '/' + clients.length + ' clients online' + (meshCount==null?'':' · '+meshCount+' Deco clients') + ' · WAN ↓ ' + fmt(m.download) + '  ↑ ' + fmt(m.upload)
+    const hidden=clients.filter(n=>n.status!=='Online'||!n.parent).length
+    $('info').textContent = hidden ? hidden+' offline or unassigned · '+clients.length+' clients on map' : all.length === 1 ? 'No trackers detected. Add them in Settings.' : all.slice(1).filter(n => !n.parent).length + ' unassigned uplinks'
     if (openId) showCard()
     if (tab !== 'Settings' && tab !== 'Map') other()
 }
@@ -199,10 +189,7 @@ function display() {
 function jump(j) {
     let n = db.nodes[j];
     if (!n) return
-    if (n.role === 'client') {
-        let clients = db.nodes.filter(v => v.role === 'client').sort((a, b) => a.parent.localeCompare(b.parent) || a.name.localeCompare(b.name));
-        page = Math.floor(clients.indexOf(n) / pageSize())
-    }
+    openId=n.id
     switchTab('Map');
     display();
     reset();
@@ -385,36 +372,57 @@ window.startNexus = (fn, menu) => {
     }, 10000)
 }
 
+let rowSpace=100, colSpace=100
 function positions() {
-    let levels = nodes.map((n, i) => i === 0 ? 0 : Math.max(1, chain(i).length - 1)),
-        rows = [],
-        pos = []
-    levels.forEach((d, i) => {
-        (rows[d] ??= []).push(i)
-    })
-    let span = W < 620 ? 3 : W < 960 ? 5 : 6
-    rows.forEach(row => {
-        for (let j = 0; j < row.length; j += span) pos.push(row.slice(j, j + span))
-    })
-    let out = [],
-        step = (H - 155) / Math.max(1, pos.length - 1);
-    F = Math.min(W / 640, H / 515) * scale
-    pos.forEach((row, l) => row.forEach((i, j) => {
-        let px = (j + .5) / row.length,
-            py = pos.length === 1 ? .5 : l / (pos.length - 1)
-        if (flat) {
-            out[i] = [panX + W * (.5 + (px - .5) * scale), panY + H * .5 + ((pos.length === 1 ? H * .5 : 67 + l * step) - H * .5) * scale];
-            return
+    const out=[], rows=[], slots=[], columns=W<620?3:W<960?5:7
+    const nets=nodes.map((n,i)=>i).filter(i=>nodes[i].role!=='client')
+        .sort((a,b)=>chain(a).length-chain(b).length)
+    const clients=nodes.map((n,i)=>i).filter(i=>nodes[i].role==='client')
+    for(const i of [...nets,-1]){
+        const kids=clients.filter(j=>indices[j]===i)
+        if(i<0&&!kids.length)continue
+        const start=rows.length
+        for(let j=0;j<Math.max(1,kids.length);j+=columns) rows.push(kids.slice(j,j+columns))
+        if(i>=0)slots[i]=[0,start]
+    }
+    const cols=Math.max(1,...rows.map(row=>row.length))
+    colSpace=W/(cols+1)
+    rowSpace=(H-174)/Math.max(1,rows.length-1)
+    rows.forEach((row,r)=>row.forEach((i,j)=>slots[i]=[1+(j+.5)*cols/row.length-.5,r]))
+    const base=Math.min(1.12,colSpace/145,rowSpace/145)
+    F=base*scale
+    const orbitOrder=rows.flat()
+    const radius=Math.min(W,H-130)*.39/base
+    for(let i=0;i<nodes.length;i++){
+        const [col,row]=slots[i]
+        let x=(col+.5)*colSpace-W/2, y=rows.length===1?0:70+row*rowSpace-H*.49
+        if(!clients.length)x=(row%2?-.19:.19)*W
+        if(flat){
+            out[i]=[panX+W/2+x*scale,panY+H*.49+y*scale]
+            continue
         }
-        let angle = 2 * pi * j / row.length + (.3 * l),
-            r = l * (235 / Math.max(1, pos.length - 1))
-        let x = (px - .5) * 595,
-            z = (py - .5) * (W < 620 ? 625 : 375)
-        out[i] = [x * (1 - mix) + r * sin(angle) * mix, 48 * (1 - py), z * (1 - mix) - r * cos(angle) * mix]
-    }))
+        const depth=y/(base*sin(.79)+y*cos(.79)/1800)
+        const lateral=x*(1-depth*cos(.79)/1800)/base
+        const client=nodes[i].role==='client'
+        const angle=2*pi*(client?orbitOrder.indexOf(i)/clients.length:(nets.indexOf(i)-1)/Math.max(1,nets.length-1))
+        const r=i===0?0:radius*(client?1:.48)
+        out[i]=[lateral*(1-mix)+r*sin(angle)*mix,23,depth*(1-mix)-r*cos(angle)*mix]
+    }
     return out
 }
 
+function linkPoint(A,B,t,client){
+    const [x,y]=flat?A:proj(A), [u,v]=flat?B:proj(B)
+    const weight=flat?1:1-mix
+    let px=x+(u-x)*t,py=y+(v-y)*t
+    if(client){
+        const bend=Math.min(54,rowSpace*.48)*Math.min(1,Math.abs(u-x)/(colSpace*2.1*scale))*scale*weight
+        py-=bend*Math.sin(pi*t)
+    }else{
+        px-=Math.min(42,colSpace*.39)*scale*weight*Math.sin(pi*t)
+    }
+    return [px,py]
+}
 let prevWidth = innerWidth;
 addEventListener('resize', () => {
     if (db && prevWidth !== innerWidth) {
@@ -442,7 +450,7 @@ function layout(i) {
 function reset() {
     spin(false);
     panX = panY = 0;
-    yaw = -.055;
+    yaw = 0;
     pitch = .79;
     scale = 1
 }
@@ -468,7 +476,7 @@ function proj([x, y, z]) {
     let a = x * cos(yaw) - z * sin(yaw),
         b = z * cos(yaw) + x * sin(yaw),
         depth = b * cos(pitch) + (y - 23) * sin(pitch),
-        k = F * 1150 / (1150 - depth);
+        k = F * 1800 / (1800 - depth);
     return [panX + W / 2 + a * k, panY + H * .49 + (b * sin(pitch) - (y - 23) * cos(pitch)) * k, depth, k]
 }
 
@@ -640,6 +648,7 @@ function frame(now) {
     if (turn) yaw += dt * .19;
     if (moving) time += dt
     mix += (mode - mix) * Math.min(1, dt * 6)
+    if(Math.abs(mode-mix)<.005) mix=mode
     if (!db || tab !== 'Map' || !W || !H) {
         requestAnimationFrame(frame);
         return
@@ -662,7 +671,7 @@ function frame(now) {
         if (u < 0) return
         let A = P[u],
             B = P[i],
-            at = t => flat ? [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t] : proj(A.map((x, j) => x + (B[j] - x) * t + (j === 1 ? Math.sin(pi * t) * 12 : 0))),
+            at = t => linkPoint(A,B,t,nodes[i].role==='client'),
             Q = Array.from({
                 length: 21
             }, (_, m) => at(m / 20)),
@@ -694,7 +703,7 @@ function frame(now) {
     hits = [];
     if (flat) {
         P.forEach(([X, Y], i) => {
-            let r = Math.min(W < 610 ? 24 : 34, H * .05) * scale
+            let r = Math.min(W < 610 ? 17 : 28, rowSpace*.20,colSpace*.22) * scale
             ctx.globalAlpha = off(i) ? .52 : 1;
             dot([X, Y], r + 2, off(i) ? red : route.includes(i) ? '#ffe59a' : '#548b9f');
             dot([X, Y], r, '#182c42')
@@ -711,7 +720,7 @@ function frame(now) {
         })
     } else P.map((o, i) => [o, i]).sort(([a], [b]) => proj(a)[2] - proj(b)[2]).forEach(([o, i]) => renderNode(o, i, off(i)))
     let used = [];
-    ctx.font = '600 ' + (W < 610 ? 12 : W < 920 ? 14 : 16) + 'px system-ui';
+    ctx.font = '600 ' + (W < 610 ? 10 : W < 920 ? 12 : 14) + 'px system-ui';
     ctx.textAlign = 'center'
     for (let h of [...hits].reverse().sort((a, b) => (b.i === chosen) - (a.i === chosen))) {
         let {
@@ -719,15 +728,16 @@ function frame(now) {
             X,
             Y,
             k
-        } = h, limit = W < 610 ? 11 : 19, shortName = labels[i].length > limit ? labels[i].slice(0, limit - 1) + '…' : labels[i], w = ctx.measureText(shortName).width + (W < 610 ? 20 : 30), x = clamp(X, w / 2 + 2, W - w / 2 - 2), base = Y + Math.max(12, k * (flat ? 31 : 28)) + 17, y = base
+        } = h, limit = Math.max(6,Math.min(19,Math.floor((colSpace-19)/(W<610?5.9:8)))), shortName = labels[i].length > limit ? labels[i].slice(0, limit - 4) + '…'+labels[i].slice(-3) : labels[i], w = Math.min(Math.max(48,colSpace*scale-3),ctx.measureText(shortName).width + (W < 610 ? 20 : 30)), x = clamp(X, w / 2 + 2, W - w / 2 - 2), base = Y + Math.max(12, k * (flat ? 31 : 12)) + 17, y = base
         if (X < 0 || X > W || Y < -10 || Y > H) continue
         let best = 1e6
-        for (let dy of [0, 31, -31, 62, -62, 93, -93, -124, 124])
-            for (let dx of [0, -w * .6, w * .6, -w, w]) {
+        if((flat || (yaw===0 && pitch===.79 && mix<.01)) && rowSpace*scale<48 && i!==chosen && nodes[i].role==='client') continue
+        for (let dy of (flat || (yaw===0 && pitch===.79 && mix<.01))?[0]:[0, 31, -31, 62, -62, 93, -93, -124, 124])
+            for (let dx of (flat || (yaw===0 && pitch===.79 && mix<.01))?[0]:[0, -w * .6, w * .6, -w, w]) {
                 let l = clamp(X + dx, w / 2 + 2, W - w / 2 - 2),
                     t = base + dy
                 if (t < 14 || t > H - 15) continue
-                let cost = Math.abs(l - X) + Math.abs(dy) * 1.1 + (used.some(([a, b, d]) => Math.abs(l - a) < (w + d) / 2 + 3 && Math.abs(t - b) < 30) ? 5000 : 0) + (hits.some(v => Math.abs(l - v.X) < w / 2 + v.k * 24 && t > v.Y - v.k * 48 - 12 && t < v.Y + v.k * (flat ? 30 : 14) + 12) ? 300 : 0) + (t > H - 60 && l > W - 195 ? 600 : 0)
+                let cost = Math.abs(l - X)*1.6 + Math.abs(dy) * 1.5 + (used.some(([a, b, d]) => Math.abs(l - a) < (w + d) / 2 + 3 && Math.abs(t - b) < 30) ? 5000 : 0) + (hits.some(v => Math.abs(l - v.X) < w / 2 + v.k * 24 && t > v.Y - v.k * 48 - 12 && t < v.Y + v.k * (flat ? 30 : 8) + 11) ? 300 : 0) + (t > H - 60 && l > W - 195 ? 600 : 0)
                 if (cost < best) {
                     best = cost;
                     x = l;
@@ -737,7 +747,7 @@ function frame(now) {
         if (Math.abs(y - base) > 10 || Math.abs(x - X) > w * .4) path([
             [X, Y + 10],
             [x, y]
-        ], null, '#b5ccde', 1)
+        ], null, '#b5ccde55', 1)
         h.label = [x, y, w];
         used.push(h.label);
         ctx.fillStyle = '#081423fa';
@@ -748,7 +758,7 @@ function frame(now) {
         ctx.stroke();
         dot([x - w / 2 + 9, y], 3, off(i) ? red : nodes[i].status === 'Online' ? aqua : '#a6b2c3');
         ctx.fillStyle = off(i) ? '#ffb5ac' : '#edf6ff';
-        ctx.fillText(shortName, x + 5, y + 5)
+        ctx.fillText(shortName, x + 5, y + 4,w-18)
     }
     requestAnimationFrame(frame)
 }

@@ -18,6 +18,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
+from .sources import live_clients
 from .traffic import LinkHistory
 from .network import build, url_ok
 
@@ -93,6 +94,7 @@ def records(hass):
                 "url": dev.configuration_url if dev and dev.configuration_url else "",
             }
         )
+    live_clients(rows, hass.data.get("tplink_deco"))
     return rows
 
 
@@ -289,7 +291,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=031",
+        module_url=BASE + "/panel.js?v=032",
         require_admin=True,
     )
     app.tick()

@@ -1,5 +1,9 @@
 # Release notes
 
+## [0.3.2](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.3.2)
+
+Show all clients on one map, shorten labels and recover live client associations from the existing Deco coordinator when available.
+
 ## [0.3.1](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.3.1)
 
 Restore map links on status-only Deco networks. Identify the main node from mesh sensors, label inferred paths and separate reported client counts from tracker availability.

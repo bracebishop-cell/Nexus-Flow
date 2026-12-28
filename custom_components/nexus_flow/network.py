@@ -157,7 +157,9 @@ def build(records, cfg):
         source = r["source"]
         deco = "deco" in source
         a = r["a"]
-        auto = source in SOURCES and key.startswith("device_tracker.")
+        auto = source in SOURCES and (
+            key.startswith("device_tracker.") or r.get("virtual")
+        )
         node = deco and (
             any(
                 k in a
@@ -210,6 +212,12 @@ def build(records, cfg):
             role = "deco"
         else:
             role = "client"
+        if role == "client" and deco:
+            prefix = r.get("device_name", "")
+            if prefix and name.casefold().startswith(prefix.casefold() + " "):
+                name = name[len(prefix) :].strip() or name
+            else:
+                name = re.sub(r"^.+? Deco +(?=\S)", "", name, flags=re.I)
         hint = first(
             a,
             "parent_mac",
@@ -265,6 +273,8 @@ def build(records, cfg):
                     ("cam_", 8),
                     ("tablet", 6),
                     ("ipad", 6),
+                    ("galaxy tab", 6),
+                    ("galaxy", 3),
                     ("phone", 3),
                     ("android", 3),
                     ("tv box", 5),
@@ -300,6 +310,12 @@ def build(records, cfg):
             firmware=first(a, "sw_version"),
             ssid=first(a, "ssid", "interface"),
         )
+        if r.get("live_fallback"):
+            d["evidence"] = "Live Deco client list"
+        if r.get("virtual"):
+            d["entity"] = ""
+        if deco and role == "client":
+            d["model"] = first(a, "device_model")
         devices.append(d)
         if len(ident) == 12:
             seen[ident] = d
@@ -331,6 +347,12 @@ def build(records, cfg):
     for d in devices[1:]:
         p = overrides.get(d["id"], overrides.get(d.get("also"), {})).get("parent", "")
         ids = aliases.get(norm(d["hint"]), set()) - {d["id"]}
+        if not ids and d["role"] == "client":
+            a = byid[d["id"]]["a"]
+            for field in ("deco_mac", "deco_device"):
+                ids = aliases.get(norm(a.get(field, "")), set())
+                if ids:
+                    break
         if not p and len(ids) == 1:
             p = next(iter(ids))
         if (

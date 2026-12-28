@@ -1,4 +1,4 @@
-"""Read only the entity registry and HA state attributes. Never call a device API."""
+"""Read HA entities and the local Deco coordinator without calling any device API."""
 
 import re
 from collections import defaultdict
@@ -274,3 +274,60 @@ def enrich(devices, metrics, ctx, byid, mappings, metric, online, first):
                 d["router_rates"] = pair
                 if not any(d["rates"]):
                     d.update(rates=pair, rate_source="MikroTik client")
+
+
+def live_clients(rows, integrations):
+    """Read the existing Deco coordinator snapshot without polling or changing HA."""
+    if not isinstance(integrations, dict):
+        return
+    trackers = {}
+    for row in rows:
+        if row["source"] == DECO and row["id"].startswith("device_tracker."):
+            mac = mac_key(row["a"].get("mac")) or mac_key(row.get("uid"))
+            if mac:
+                trackers[row.get("entry", ""), mac] = row
+    for entry, data in integrations.items():
+        if not isinstance(data, dict):
+            continue
+        coordinator = data.get("clients")
+        clients = getattr(coordinator, "data", None)
+        if not getattr(coordinator, "last_update_success", False) or not isinstance(
+            clients, dict
+        ):
+            continue
+        for address, client in clients.items():
+            mac = mac_key(address)
+            if not mac or getattr(client, "online", None) is not True:
+                continue
+            row = trackers.get((entry, mac))
+            if row is None:
+                row = dict(
+                    id=f"deco_client.{entry}_{mac}",
+                    source=DECO,
+                    entry=entry,
+                    name=str(getattr(client, "name", None) or f"Client {mac[-4:]}"),
+                    a={},
+                    last=None,
+                    state="unknown",
+                    uid=mac,
+                    virtual=True,
+                )
+                rows.append(row)
+            a = row["a"] = dict(row["a"])
+            if not available(row):
+                row.update(state="home", live_fallback=True)
+            a.update(mac=str(address), device_type="client")
+            if getattr(client, "ambiguous_deco_macs", None):
+                a.pop("deco_mac", None)
+                a.pop("deco_device", None)
+            elif parent := mac_key(getattr(client, "deco_mac", None)):
+                a["deco_mac"] = parent
+            for key in (
+                "ip_address",
+                "connection_type",
+                "down_kilobytes_per_s",
+                "up_kilobytes_per_s",
+            ):
+                value = getattr(client, key, None)
+                if isinstance(value, (str, float, int)):
+                    a[key] = value

@@ -359,3 +359,49 @@ class SensorOnlyMesh(unittest.TestCase):
         self.assertEqual(nodes[-1]["role"], "deco")
         self.assertEqual(nodes[-1]["status"], "Online")
         self.assertTrue(nodes[-1]["parent"])
+
+
+class LiveClients(unittest.TestCase):
+    def test_recovery_roaming_and_missing_entity(self):
+        from nf_test.sources import live_clients
+        from types import SimpleNamespace as Data
+
+        main = row("root", "AA:00:00:00:00:01", master=True)
+        sat = row("office", "AA:00:00:00:00:02", master=False)
+        mac = "AA:00:00:00:00:08"
+        record = row("phone", mac)
+        record.update(
+            entry="test",
+            state="unavailable",
+            uid=mac,
+            a={"restored": True},
+            name="Office Deco Galaxy-A07",
+        )
+        client = Data(
+            name="Galaxy-A07",
+            online=True,
+            deco_mac=sat["a"]["mac"],
+            down_kilobytes_per_s=125,
+        )
+        coordinator = Data(last_update_success=True, data={mac: client})
+
+        def read(existing):
+            rows = [main, sat, *existing]
+            live_clients(rows, {"test": {"clients": coordinator}})
+            return build(rows, {})[0]
+
+        devices = read([record])
+        self.assertEqual(len(devices), 4)
+        phone = next(d for d in devices if d["role"] == "client")
+        self.assertEqual(
+            (phone["name"], phone["asset"], phone["parent"], phone["status"]),
+            ("Galaxy-A07", 3, sat["id"], "Online"),
+        )
+        client.deco_mac = main["a"]["mac"]
+        self.assertEqual(
+            next(d for d in read([]) if d["role"] == "client")["parent"], main["id"]
+        )
+        client.ambiguous_deco_macs = ["a", "b"]
+        self.assertFalse(next(d for d in read([]) if d["role"] == "client")["parent"])
+        coordinator.last_update_success = False
+        self.assertEqual(len(read([])), 3)

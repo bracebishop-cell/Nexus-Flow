@@ -51,7 +51,7 @@ In Settings → Device mapping, choose a device or Add another entity. Set the m
 
 ## Use the dashboard
 
-- In Map, switch between 3D Skyline, 2D and 3D Orbit. Drag in 3D to rotate, shift-drag or use two fingers to pan, pinch or scroll to zoom. Use Reset after zooming or changing orientation. Auto orbit stops on selection. Large networks are paged by client. All detected infrastructure stays on each page.
+- In Map, switch between 3D Skyline, 2D and 3D Orbit. Drag in 3D to rotate, shift-drag or use two fingers to pan, pinch or scroll to zoom. Use Reset after zooming or changing orientation. Auto orbit stops on selection. The map shows every detected client on one canvas. Pinch to zoom for crowded labels. Unassigned clients stay visible without a guessed line.
 - Select a name or device to highlight its path. Click devices in the path to inspect upstream equipment. If a label is crowded, use Devices to search by name, IP, entity or MAC.
 - When a registry configuration URL is available, inspect it before opening. Otherwise expand Set web interface URL and enter a verified http or https address including the port and path if needed. Never embed credentials. Open web interface launches the address directly from your browser. Your phone or laptop needs a working route to the device. Some Deco models use one shared page or an app. Nexus Flow cannot create a web interface on such devices.
 - Animated traffic uses reported client rates. The animation shows direction and relative intensity, not individual packets. Devices without supported rate measurements have static links. The overall WAN reading is independent of per-client readings.

@@ -77,6 +77,10 @@ Nexus Flow stores settings, recent samples and event history in Home Assistant. 
 
 Read the [configuration guide](docs/setup.md) or [troubleshooting notes](docs/troubleshooting.md). When [reporting an issue](https://github.com/bracebishop-cell/Nexus-Flow/issues/new/choose), remove credentials, IP addresses, MAC addresses and identifying names from screenshots and logs.
 
+### One map for all clients
+
+All three map modes show all detected clients simultaneously, including offline and unassigned devices. Zoom for detail and tap for full names. When available, Nexus Flow also reads the local TP-Link Deco client coordinator. This includes online clients without enabled tracker entities. A restored tracker can recover its connection by MAC. No polling or tracker creation is added. If this integration-specific data is unavailable, Nexus Flow uses the Home Assistant entities alone.
+
 ### Inspect a link
 
 Tap a line or its downstream device. Mint shows download and blue shows upload. Each direction has its own source. A dash means the rate is unavailable. A zero is a valid reading.
@@ -93,6 +97,6 @@ For a dedicated **router LAN port** feeding a Deco, map **TX to download** and *
 
 If a node subtotal is missing, Nexus Flow falls back to known clients. Check each uplink in Settings. Unassigned nodes cannot contribute to an upstream estimate. Local transfers, missing devices and polling delays can make estimates differ from physical port readings. Amber highlights a direction reaching 80% of reported negotiated speed, which alone cannot diagnose congestion.
 
-The link chart keeps up to 60 minute samples in memory for the first 256 devices and resets on restart. Peaks are sampled. Rankings use the combined reported rates of online tracked clients, including other map pages. Enable client trackers in your source integration to see names.
+The link chart keeps up to 60 minute samples in memory for the first 256 devices and resets on restart. Peaks are sampled. Rankings use the combined reported rates of online tracked clients. Enable client trackers in your source integration to see names.
 
-**Testing** · Version 0.3.1 was tested with simulated entities on Home Assistant Core 2026.2.3. Live hardware and the iOS companion app still need verification.
+**Testing** · Version 0.3.2 was tested with simulated entities on Home Assistant Core 2026.2.3. Live hardware and the iOS companion app still need verification.
