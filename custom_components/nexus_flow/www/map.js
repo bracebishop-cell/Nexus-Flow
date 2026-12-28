@@ -80,7 +80,7 @@ function inspect(i) {
 }
 
 function showCard(resetForm = false) {
-    let n = nodes[chosen];
+    let n = db.nodes.find(v=>v.id===openId) || nodes[chosen];
     if (!n) return
     trafficCard(n)
     $('name').textContent = n.name;
@@ -130,8 +130,12 @@ function showCard(resetForm = false) {
     if(n.role==='router')rows['Active WAN']=db.metrics.sources?.wan;
     if (n.role === 'router') keys.slice(2).forEach((k, i) => rows[titles[i + 2]] = fmt(db.metrics[k]))
     $('data').innerHTML = Object.entries(rows).filter(([k, v]) => v !== undefined && v !== '').map(([k, v]) => '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>').join('')
-    $('pathTitle').textContent = chain(chosen)[0] === 0 ? 'Connection path' : 'Partial path · uplink unassigned'
-    $('route').innerHTML = chain(chosen).map(i => '<button onclick="inspect(' + i + ')">' + esc(nodes[i].name) + '</button>').join(' → ')
+    const hidden=n.role==='client' && !communicating(n)
+    const path=hidden?chain(nodes.findIndex(v=>v.id===n.parent)):chain(chosen)
+    $('pathTitle').textContent = hidden ? 'Hidden on map · no current traffic' : path[0] === 0 ? 'Connection path' : 'Partial path · uplink unassigned'
+    const crumbs=path.map(i => '<button onclick="inspect(' + i + ')">' + esc(nodes[i].name) + '</button>')
+    if(hidden) crumbs.push(esc(n.name))
+    $('route').innerHTML=crumbs.join(' → ')
     $('go').hidden = !n.url;
     $('go').removeAttribute('href')
     if (n.url) $('go').href = n.url
@@ -145,7 +149,7 @@ function showCard(resetForm = false) {
 }
 async function changeUrl(value) {
     let cfg = structuredClone(db.cfg),
-        id = nodes[chosen].id
+        id = openId || nodes[chosen].id
     cfg.devices[id] = {
         ...cfg.devices[id],
         url: value
@@ -158,14 +162,19 @@ $('urlForm').onsubmit = e => {
 }
 $('clear').onclick = () => changeUrl('')
 
+function communicating(n) {
+    return n.status==='Online' && Boolean(n.flow?.rates?.some(rate=>rate?.[0]>0))
+}
+
 function display() {
     const all=db.nodes, nets=all.filter(n=>n.role!=='client'),clients=all.filter(n=>n.role==='client')
-    nodes=nets.concat(clients)
+    const active=clients.filter(communicating)
+    nodes=nets.concat(active)
     labels=nodes.map(n=>n.role==='client'?n.name:n.name.replace(/ +Deco$/i,''))
     asset = nodes.map(n => n.asset)
     indices = nodes.map(n => nodes.findIndex(v => v.id === n.parent))
     chosen = Math.max(0, nodes.findIndex(n => n.id === openId))
-    if (openId && nodes[chosen].id !== openId) closeCard()
+    if (openId && !all.some(n=>n.id===openId)) closeCard()
     $('picker').innerHTML = nodes.map(n => '<option>' + esc(n.name) + '</option>').join('');
     $('picker').selectedIndex = chosen
     let m = db.metrics
@@ -177,11 +186,9 @@ function display() {
         score = known.length ? Math.round(100 * known.filter(v => v === 'Online').length / known.length) : null
     $('score').textContent = 'Health ' + (score === null ? '—' : score + '%') + ' · ' + known.length + '/' + checks.length + ' checks available'
     $('health').textContent = 'Internet · ' + m.internet + '   /   Router · ' + all[0].status
-    const counts=nets.slice(1).map(n=>n.reported_clients?.[0])
-    const meshCount=counts.length && counts.every(Number.isFinite)?counts.reduce((a,b)=>a+b,0):null
-    $('stats').textContent = nets.slice(1).filter(n => n.status === 'Online').length + '/' + (nets.length - 1) + ' Decos online · ' + clients.filter(n => n.status === 'Online').length + '/' + clients.length + ' clients online' + (meshCount==null?'':' · '+meshCount+' Deco clients') + ' · WAN ↓ ' + fmt(m.download) + '  ↑ ' + fmt(m.upload)
-    const hidden=clients.filter(n=>n.status!=='Online'||!n.parent).length
-    $('info').textContent = hidden ? hidden+' offline or unassigned · '+clients.length+' clients on map' : all.length === 1 ? 'No trackers detected. Add them in Settings.' : all.slice(1).filter(n => !n.parent).length + ' unassigned uplinks'
+    const online=clients.filter(n=>n.status==='Online').length
+    $('stats').textContent = nets.slice(1).filter(n => n.status === 'Online').length + '/' + (nets.length - 1) + ' Decos online · ' + active.length+' active clients · '+online+' online · WAN ↓ '+fmt(m.download)+'  ↑ '+fmt(m.upload)
+    $('info').textContent = clients.length ? (clients.length-active.length)+' hidden · View all '+clients.length+' in Devices' : 'No clients detected'
     if (openId) showCard()
     if (tab !== 'Settings' && tab !== 'Map') other()
 }
@@ -193,7 +200,13 @@ function jump(j) {
     switchTab('Map');
     display();
     reset();
-    inspect(nodes.findIndex(v => v.id === n.id))
+    const index=nodes.findIndex(v=>v.id===n.id)
+    if(index>=0) inspect(index)
+    else {
+        spin(false)
+        $('drawer').hidden=false
+        showCard(true)
+    }
 }
 
 function other() {
@@ -201,7 +214,7 @@ function other() {
         m = db.metrics
     if (tab === 'Devices' || tab === 'Mesh') {
         let list = db.nodes.map((v, i) => [v, i]).filter(([v]) => tab === 'Devices' || ['main', 'deco'].includes(v.role))
-        body = (tab==='Mesh'?sourcePanel():'')+'<input id=filter placeholder="Search device, IP, entity or MAC" oninput="filterList()">' + (list.map(([n, i]) => '<button class=row onclick="jump(' + i + ')"><strong>' + esc(n.name) + '</strong><span>' + esc([n.ip, n.mac, n.entity].filter(Boolean).join(' · ')) + '</span><span>' + esc(db.nodes.find(v => v.id === n.parent)?.name || n.hint || '—') + ' · ' + esc(n.link) + ' ' + esc(n.signal)+(n.backhaul?' · '+esc(fmt(n.backhaul)):'')+(n.reported_clients?' · '+esc(n.reported_clients[0])+' clients':'') + '</span><b>' + esc(n.status) + '</b></button>').join('') || '<p>Assign Deco roles in Settings.</p>')
+        body = (tab==='Mesh'?sourcePanel():'')+'<input id=filter placeholder="Search device, IP, entity or MAC" oninput="filterList()">' + (list.map(([n, i]) => '<button class=row onclick="jump(' + i + ')"><strong>' + esc(n.name) + '</strong><span>' + esc([n.ip, n.mac, n.entity].filter(Boolean).join(' · ')) + '</span><span>' + esc(db.nodes.find(v => v.id === n.parent)?.name || n.hint || '—') + ' · ' + esc(n.link) + ' ' + esc(n.signal)+(n.backhaul?' · '+esc(fmt(n.backhaul)):'')+(n.reported_clients?' · '+esc(n.reported_clients[0])+' clients':'') + '</span><b>' + esc(n.role==='client' && communicating(n)?'Active':n.status) + '</b></button>').join('') || '<p>Assign Deco roles in Settings.</p>')
     } else if (tab === 'Router') {
         body = sourcePanel()+'<button onclick="jump(0)">Inspect gateway ↗</button>' + keys.slice(2).map((k, i) => '<div class=row>' + titles[i + 2] + '<b>' + esc(fmt(m[k])) + '</b></div>').join('') + '<h2>Interface and router entities</h2>' + cat.filter(x => x[2].includes('mikrotik') && x[0].startsWith('sensor.')).map(r => '<div class=row>' + esc(r[1]) + '<span>' + esc(r[0]) + '</span><b>' + esc(r.slice(3).join(' ')) + '</b></div>').join('')
     } else if (tab === 'Events') {
@@ -655,7 +668,7 @@ function frame(now) {
     }
     F = Math.min(W / 640, H / 460) * scale
     let P = positions(),
-        route = $('drawer').hidden ? [] : chain(chosen)
+        route = $('drawer').hidden || nodes[chosen]?.id!==openId ? [] : chain(chosen)
     ctx.clearRect(0, 0, W, H);
     ctx.lineJoin = 'round'
     if (!flat)

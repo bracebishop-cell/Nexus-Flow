@@ -15,7 +15,7 @@ class NexusPanel extends HTMLElement {
                 composed: true
             })))
         }
-        frame.src = '/nexus_flow_static/index.html?v=032'
+        frame.src = '/nexus_flow_static/index.html?v=033'
         this.replaceChildren(frame)
     }
     disconnectedCallback() {

@@ -1,5 +1,9 @@
 # Release notes
 
+## [0.3.3](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.3.3)
+
+Show clients only during reported traffic. Keep infrastructure visible and the complete inventory available in Devices.
+
 ## [0.3.2](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.3.2)
 
 Show all clients on one map, shorten labels and recover live client associations from the existing Deco coordinator when available.
