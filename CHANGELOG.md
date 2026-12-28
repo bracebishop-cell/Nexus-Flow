@@ -1,5 +1,9 @@
 # Release notes
 
+## [0.5.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.5.0)
+
+Add client filters, device cards, time ranges, a searchable device inventory and a filterable event timeline.
+
 ## [0.4.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.4.0)
 
 Add ISP and WAN address settings, separate link paths and a compact Overview with mobile navigation.

@@ -300,7 +300,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=040",
+        module_url=BASE + "/panel.js?v=050",
         require_admin=True,
     )
     app.tick()

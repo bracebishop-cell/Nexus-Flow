@@ -20,12 +20,66 @@ body.big .stats{display:none}body.big #scene{height:calc(100dvh - 16px);min-heig
 @media(max-width:780px){main{padding:7px}#tabs{margin:6px 0 10px;gap:0;overflow:visible}#tabs>button,#tabs>.more{flex:1;min-width:0}#tabs button{font-size:11px;flex-direction:column;gap:5px;padding:8px 0}#tabs .more>button{width:100%}#tabs #moreList button{padding:10px 17px;flex-direction:row;font-size:14px}
 .stats{padding:12px 0}.stats small{font-size:10px}.stats b{font-size:14px}.stats em{font-size:9px;display:block}.stats div{padding-left:8px;min-height:49px}
 #scene{height:calc(100dvh - 205px);min-height:490px}#mark svg{width:29px;height:29px}h1{font-size:18px}#notice{max-width:120px;display:block;text-align:right;font-size:10px}}
+#extra{background:transparent;padding:12px 0 40px;max-width:1100px}
+#extra h2,#filters h2{font-size:22px;margin:0 0 4px;letter-spacing:-.6px}
+.between{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#extra>.between{margin:0 2px 20px}
+#extra .between select{width:auto;max-width:43%}
+#filterButton{position:absolute;right:12px;top:10px;display:flex;align-items:center;gap:7px;z-index:1;font-size:13px;background:#102337ef;color:#d0e3f4;min-height:40px}
+#filters{border:1px solid #29445b;border-radius:20px;color:inherit;background:#0e1d2d;max-width:min(420px,94vw);width:100%;padding:21px;max-height:90dvh}
+#filters::backdrop{background:#010713b8;backdrop-filter:blur(6px)}
+#filters fieldset{padding:0;border:0;margin:16px 0}
+#filters fieldset label{display:flex;align-items:center;gap:10px;padding:11px 9px;border-bottom:1px solid #22384b;cursor:pointer}
+#filters label:has(input:checked){background:#153733;color:#65f1ce;border-radius:9px}
+#filters input[type=radio]{accent-color:var(--a);width:17px;height:17px}
+#filters select,#filters input[type=search]{display:block;width:100%;background:#071524;color:white;padding:11px;border-radius:10px;border:1px solid #34526b;font-size:16px;margin:5px 0 16px}
+#filters button,.pills button{min-height:40px}button.accent,#preferences button:first-of-type{background:var(--a);color:#0c2331;font-weight:650}
+.inventory,.cards,.tiles{display:grid;gap:10px;margin-bottom:18px}
+.cards{grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}
+.tiles{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
+.tile,.plot,.unit,#extra details{min-width:0;background:linear-gradient(115deg,#122438,#0d1929);border:1px solid #233950;border-radius:15px;padding:17px;overflow-wrap:anywhere}
+.tile strong,.plot strong{display:block;margin-top:7px;font-size:21px;font-weight:580;font-variant-numeric:tabular-nums;color:var(--line,#ebf5ff)}
+.plot svg{display:block;margin:15px 0 4px}
+.summaryLine{display:block;border-top:1px solid #264057;margin-top:12px;padding-top:12px;color:#afc2d6;font-size:13px}
+.unit{display:grid;align-items:center;text-align:left;gap:13px;grid-template-columns:40px minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.2fr) 84px}
+.unit:hover{border-color:#448d88}.unit strong,.event strong{font-size:15px;font-weight:590}
+.identity small,.sensor small,.event small{display:block;margin-top:4px;font-size:12px}
+.glyph{display:grid;place-items:center;height:40px;width:40px;border-radius:12px;color:#73eacf;background:#153939}
+.state{grid-area:1/5;justify-self:end;font-size:11px;font-weight:600;white-space:nowrap;padding:6px 9px;border-radius:20px;color:#bbcada;background:#203247}
+.state.Online,.pin.Online{color:#70e4ce;background:#143a39}
+.state.Active{color:#87dfff;background:#153954}
+.state.Offline,.pin.Offline{color:#ff9c98;background:#422535}
+.routeLine{color:#bccadc;font-size:13px}
+.pair{font-size:12px;color:#67e8cf;font-variant-numeric:tabular-nums}.pair span{color:#97b9ff;display:block;margin-top:4px}
+.mesh.unit{grid-template-columns:40px minmax(0,1fr) auto;gap:10px}
+.mesh .state{grid-area:1/3}.mesh .routeLine,.mesh .summaryLine,.mesh .pair{grid-column:1/-1}
+.mesh .pair{font-size:15px}.mesh .pair span{display:inline;margin-left:12px}.mesh .summaryLine{margin-top:0}
+#extra details{margin-bottom:12px}#extra summary{font-size:15px;color:#d9e6f8;font-weight:600;cursor:pointer;list-style:none}
+#extra summary:after{content:'＋';float:right;color:var(--a)}#extra details[open]>summary:after{content:'−'}#extra details[open]>summary{margin-bottom:14px}
+.sensor,.event{padding:14px 4px;display:flex;gap:13px;align-items:center;border-bottom:1px solid #1f3142;overflow-wrap:anywhere}
+.sensor{justify-content:space-between}.pin{width:10px;height:10px;background:#8cadff80;border-radius:100%;box-shadow:inset 0 0 0 3px currentColor;flex:none}
+.event small:first-child{min-width:65px}.event{background:#0c1928;padding:13px 16px}h3{font-size:13px;color:#95afc3;margin-top:20px}
+.pills{display:flex;gap:4px}.pills button{padding:8px 11px}
+@media(max-width:740px){
+#extra{padding:8px 3px 30px}.tiles{grid-template-columns:1fr 1fr;gap:8px}.tile,.plot,#extra details{padding:14px}.tile strong{font-size:17px}
+.unit{grid-template-columns:36px minmax(0,1fr) auto;gap:9px;padding:13px}.glyph{width:35px;height:35px}.state{grid-area:1/3}.routeLine,.pair{grid-column:1/-1}.pair span{display:inline;margin-left:10px}.pair{border-top:1px solid #24354a;padding-top:9px}.inventory{gap:8px}
+#extra h2{font-size:20px}#extra input:not([type=checkbox]),#extra select{font-size:16px}.fields{grid-template-columns:minmax(0,1fr)}.fields label{min-width:0}.pills button{padding:7px 10px}
+}
 </style>
 <main><header><div class=group><button id=menu aria-label="Home Assistant menu">☰</button><div id=mark></div><h1>Nexus <span>Flow</span></h1></div><span class=badge><span id=notice>Connecting…</span></span></header>
 <nav id=tabs aria-label="Network navigation"></nav>
 <section hidden id=extra></section><section id=overview><article>
-<div class=stats><div><small>Internet</small><b id=health></b></div><div><small>Active clients</small><b id=count></b></div><div><small>↓ Download</small><b id=down></b></div><div><small>↑ Upload</small><b id=up></b></div></div>
-<div id=split><div id=scene><canvas id=view aria-label="3D network. Drag or use arrow keys to orbit and tilt. Use plus and minus to zoom." tabindex=0></canvas><div id=tools><button id=motion title="Pause traffic" aria-label="Pause traffic" onclick="toggleMotion()">Ⅱ</button><button aria-label="Zoom out" onclick="zoom(.82)">−</button><button aria-label="Reset view" title="Reset view" onclick="reset()">◎</button><button aria-label="Zoom in" onclick="zoom(1.22)">+</button><button id=expand title="Full view" aria-label="Full view" onclick="fullView()">⛶</button></div></div>
+<div class=stats><div><small>Internet</small><b id=health></b></div><div><small>Clients shown</small><b id=count></b></div><div><small>↓ Download</small><b id=down></b></div><div><small>↑ Upload</small><b id=up></b></div></div>
+<div id=split><div id=scene><button id=filterButton onclick="openFilter()" aria-label="Filter devices" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="M2 5h20M5 12h14M9 19h6"/></svg><span id=filterValue>All</span></button><canvas id=view aria-label="3D network. Drag or use arrow keys to orbit and tilt. Use plus and minus to zoom." tabindex=0></canvas><div id=tools><button id=motion title="Pause traffic" aria-label="Pause traffic" onclick="toggleMotion()">Ⅱ</button><button aria-label="Zoom out" onclick="zoom(.82)">−</button><button aria-label="Reset view" title="Reset view" onclick="reset()">◎</button><button aria-label="Zoom in" onclick="zoom(1.22)">+</button><button id=expand title="Full view" aria-label="Full view" onclick="fullView()">⛶</button></div></div>
 <aside id=drawer hidden aria-label="Device details"><div class=group><h2 id=name></h2><button onclick="closeCard()">Close ×</button></div><p id=subtitle></p><section id=traffic style="background:#112538;padding:12px;border-radius:14px;overflow-wrap:anywhere"></section><dl id=data></dl><small id=pathTitle>Connection path</small><div id=route></div><section id=web><a id=go target="_blank" rel="noopener noreferrer" hidden>Open web interface ↗</a><p id=target></p><details id=edit><summary>Set web interface URL</summary><form id=urlForm><input id=url type=url placeholder="https://192.168.88.1" aria-label="Management address" required><button>Use URL</button> <button type=button id=clear>Clear</button></form><p>Use a verified HTTP or HTTPS address. Some Deco units share one management page. Saved centrally in Home Assistant.</p></details></section><p><button onclick="switchTab('Settings')">Edit device mapping</button></p></aside></div>
 </article></section></main>
-<script src="map.js?v=040"></script></html>
+<dialog id=filters aria-labelledby=filterTitle>
+<form id=viewForm onsubmit="applyView(event)">
+<div class=between><h2 id=filterTitle>Filter devices</h2><button type=button aria-label="Close filters" onclick="$('filters').close()">×</button></div>
+<p>Network equipment stays on the map. Active clients are sending or receiving data.</p>
+<fieldset id=statusChoice onchange="previewFilter()"></fieldset>
+<label>Connected to<select id=uplinkChoice></select></label>
+<label>Find a device<input type=search id=query placeholder="Name, IP or MAC address"></label>
+<div class=between><button type=button onclick="chooseFilter(0)">Clear filters</button><button class=accent>Apply filters</button></div>
+</form></dialog>
+<script src="map.js?v=050"></script></html>

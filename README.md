@@ -78,9 +78,9 @@ Select the globe for WAN rates, the current address and its source. Nexus Flow l
 
 In **Settings → Internet provider**, enter an ISP display name and an optional WAN IP. Clear the address and save to resume automatic detection. The name defaults to ISP. These settings only affect the dashboard.
 
-### One map for active clients
+### Choose which clients appear
 
-3D Skyline keeps network equipment visible. A client appears only while online with a positive reported upload or download rate. Idle clients and those without rate readings remain in Devices. Zoom for detail and tap for full names. When available, Nexus Flow also reads the local TP-Link Deco client coordinator. This includes online clients without enabled tracker entities. A restored tracker can recover its connection by MAC. No polling or tracker creation is added. If this integration-specific data is unavailable, Nexus Flow uses the Home Assistant entities alone.
+3D Skyline keeps network equipment visible. Use the filter in Overview or Devices. All is the initial view. Online includes idle clients. Active requires a positive upload or download reading. Offline only includes confirmed disconnections. Equipment hides all clients. Narrow by uplink or search by name, IP or MAC. The browser remembers the status and uplink, while searches clear on reload. Zoom for detail and tap for full names. When available, Nexus Flow also reads the local TP-Link Deco client coordinator. This includes online clients without enabled tracker entities. A restored tracker can recover its connection by MAC. No polling or tracker creation is added. If this integration-specific data is unavailable, Nexus Flow uses the Home Assistant entities alone.
 
 ### Inspect a link
 
@@ -100,4 +100,4 @@ If a node subtotal is missing, Nexus Flow falls back to known clients. Check eac
 
 The link chart keeps up to 60 minute samples in memory for the first 256 devices and resets on restart. Peaks are sampled. Rankings use the combined reported rates of online tracked clients. Enable client trackers in your source integration to see names.
 
-**Testing** · Version 0.4.0 was tested with simulated entities on Home Assistant Core 2026.2.3. Live hardware and the iOS companion app still need verification.
+**Testing** · Version 0.5.0 was tested with simulated entities on Home Assistant Core 2026.2.3. Live hardware and the iOS companion app still need verification.
