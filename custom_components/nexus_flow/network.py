@@ -4,7 +4,16 @@ import math
 import re
 from urllib.parse import urlsplit
 
-SOURCES = {"mikrotik_router", "mikrotik", "tplink_deco", "deco", "tp_link_deco"}
+from .sources import enrich, mac_key, resolve
+
+SOURCES = {
+    "mikrotik_extended",
+    "mikrotik_router",
+    "mikrotik",
+    "tplink_deco",
+    "deco",
+    "tp_link_deco",
+}
 
 
 def norm(v):
@@ -64,7 +73,7 @@ def metric(rec, rate=False):
             return None
     except (ValueError, TypeError):
         return None
-    unit = rec["a"].get("unit_of_measurement", "")
+    unit = rec["a"].get("unit_of_measurement") or ""
     if rate:
         m = re.fullmatch(r"([kKMGT]?)(i?)(B|b|bit|byte|bytes)(?:/s|ps)", unit)
         if not m:
@@ -79,10 +88,10 @@ def metric(rec, rate=False):
 
 
 def build(records, cfg):
+    records, mappings, report, ctx = resolve(records, cfg)
     byid = {r["id"]: r for r in records}
     overrides = cfg.get("devices", {})
-    mappings = cfg.get("map", {})
-    metrics = {}
+    metrics = {"sources": report}
     for key in (
         "download",
         "upload",
@@ -135,8 +144,8 @@ def build(records, cfg):
     for r in sorted(
         records,
         key=lambda x: (
-            x["id"] not in overrides,
             "deco" not in x["source"],
+            x["id"] not in overrides,
             not x["id"].startswith("device_tracker."),
             x["id"],
         ),
@@ -181,7 +190,7 @@ def build(records, cfg):
             "mac", ""
         )
         ip = first(a, "ip", "ip_address", "address", "ip-address")
-        ident = norm(mac)
+        ident = mac_key(mac)
         if len(ident) == 12 and ident in seen:
             d = seen[ident]
             if not d["ip"]:
@@ -294,7 +303,7 @@ def build(records, cfg):
         if len(ident) == 12:
             seen[ident] = d
     for d in devices:
-        opt = overrides.get(d["id"], {})
+        opt = overrides.get(d["id"], overrides.get(d.get("also"), {}))
         d["name"] = opt.get("name") or d["name"]
         if d is not gateway:
             d["role"] = opt.get("role") or d["role"]
@@ -315,10 +324,18 @@ def build(records, cfg):
         if d["entity"]:
             aliases.setdefault(norm(d["entity"].split(".")[-1]), set()).add(key)
     for d in devices[1:]:
-        p = overrides.get(d["id"], {}).get("parent", "")
+        p = overrides.get(d["id"], overrides.get(d.get("also"), {})).get("parent", "")
         ids = aliases.get(norm(d["hint"]), set()) - {d["id"]}
         if not p and len(ids) == 1:
             p = next(iter(ids))
+        if (
+            not p
+            and d["role"] == "client"
+            and byid[d["id"]]["source"] == "mikrotik_extended"
+            and metrics["sources"]["routerCount"] == 1
+        ):
+            p = "gateway"
+            d["evidence"] = "Logical gateway link · intermediate switches unknown"
         if not p and d["role"] == "main":
             p = "gateway"
         d["parent"] = p if p in network and p != d["id"] else ""
@@ -331,4 +348,5 @@ def build(records, cfg):
                 break
             visited.add(p)
             p = network[p]["parent"]
+    enrich(devices, metrics, ctx, byid, mappings, metric, online, first)
     return devices, metrics

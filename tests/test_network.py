@@ -6,7 +6,11 @@ import sys, unittest
 sys.path.insert(
     0, str(Path(__file__).resolve().parents[1] / "custom_components/nexus_flow")
 )
-from network import build, metric, url_ok
+import types
+
+sys.modules["nf_test"] = types.ModuleType("nf_test")
+sys.modules["nf_test"].__path__ = [sys.path[0]]
+from nf_test.network import build, metric, url_ok
 
 
 def row(name, mac, **extra):
@@ -77,3 +81,134 @@ class TestNetwork(unittest.TestCase):
         n, m = build([], {})
         self.assertEqual(n[0]["status"], "Unknown")
         self.assertIsNone(m["download"])
+
+
+def mk(k, v, unit="", entry="ha1", **attrs):
+    return dict(
+        id="sensor.renamed_" + k.replace("-", "_"),
+        name=k,
+        uid=entry + "-" + k,
+        entry=entry,
+        source="mikrotik_extended",
+        state=v,
+        last=0,
+        a=dict(unit_of_measurement=unit, **attrs),
+    )
+
+
+def dec(mac, key, v, unit=""):
+    return dict(
+        id="sensor.deco_" + key,
+        name=key,
+        uid=mac + "_" + key,
+        source="tplink_deco",
+        state=v,
+        last=0,
+        a=dict(unit_of_measurement=unit),
+    )
+
+
+class SourceTests(unittest.TestCase):
+    def test_renamed_sensors_and_failover(self):
+        wan = mk("active_wan", "Fibre WAN")
+        rx = mk("traffic_rx-ether1", "2000000", "B/s", name="Fibre WAN")
+        tx = mk("traffic_tx-ether1", 125, "kB/s", name="Fibre WAN")
+        backup = mk("traffic_rx-ether2", 11, "Mbit/s")
+        rows = [
+            wan,
+            rx,
+            tx,
+            backup,
+            mk("system_cpu-load", 54, "%"),
+            mk("system_memory-usage", 37, "%"),
+            mk("system_temperature", 43, "°C"),
+        ]
+        nodes, m = build(rows, {})
+        self.assertEqual(nodes[0]["status"], "Online")
+        self.assertEqual(
+            [m[k][0] for k in ("download", "upload", "cpu", "memory", "temperature")],
+            [16, 1, 54, 37, 43],
+        )
+        wan["state"] = "ether2"
+        self.assertEqual(build(rows, {})[1]["download"][0], 11)
+        self.assertIsNone(build(rows, {})[1]["upload"])
+        wan["state"] = "Fibre WAN, ether2"
+        self.assertIsNone(build(rows, {})[1]["download"])
+        self.assertEqual(
+            build(rows, {"map": {"download": rx["id"]}})[1]["download"][0], 16
+        )
+        self.assertIsNone(
+            build(rows + [mk("system_uptime", "unknown", entry="ha2")], {})[1]["cpu"]
+        )
+
+    def test_deco_node(self):
+        mac = "AC-DC-00-11-22-33"
+        node = row(
+            "base",
+            mac,
+            master=True,
+            device_type="deco",
+            internet_online=True,
+            signal_band5=4,
+            signal_band2_4=3,
+        )
+        ds, m = build(
+            [
+                node,
+                dec(mac, "cpu_usage", 23, "%"),
+                dec(mac, "down", 250, "kB/s"),
+                dec(mac, "backhaul_speed", 867, "Mbit/s"),
+            ],
+            {},
+        )
+        self.assertEqual(m["internet"], "Online")
+        self.assertEqual(ds[1]["cpu"], [23, "%"])
+        self.assertEqual(ds[1]["rates"], [[2, "Mbps"], None])
+        self.assertEqual(ds[1]["backhaul"][0], 867)
+        self.assertEqual(ds[1]["radio5"], "4")
+        self.assertEqual(
+            build([node], {"map": {"internet": "binary_sensor.unavailable"}})[1][
+                "internet"
+            ],
+            "Unknown",
+        )
+
+    def test_deco_fallback(self):
+        r = dec("AB-CD-12-34-56-78", "online", "on")
+        r["id"] = "binary_sensor.deco_base"
+        self.assertEqual(build([r], {})[0][1]["role"], "deco")
+        self.assertEqual(
+            len(build([r, row("hub", "AB:CD:12:34:56:78", master=True)], {})[0]), 2
+        )
+
+    def test_client_fusion_and_units(self):
+        mac = "AB:CD:12:34:56:78"
+        host = row(
+            "router_host",
+            mac,
+            interface="bridge1",
+            signal_strength=-60,
+            tx_rate="300 Mbps",
+        )
+        host["source"] = "mikrotik_extended"
+        host["entry"] = "ha1"
+        tx = mk("client_traffic_tx-ab_cd_12_34_56_78", 250, "kB/s", mac_address=mac)
+        rx = mk("client_traffic_rx-ab_cd_12_34_56_78", 1000, "kB/s", mac_address=mac)
+        nodes, _ = build([host, rx, tx], {})
+        self.assertEqual(nodes[1]["rates"], [[8, "Mbps"], [2, "Mbps"]])
+        self.assertEqual(nodes[1]["parent"], "gateway")
+        sat = row("sat", "01-02-03-04-05-06", master=False)
+        phone = row(
+            "phone",
+            mac.replace(":", "-"),
+            deco_mac=sat["a"]["mac"],
+            device_type="client",
+            down_kilobytes_per_s=125,
+        )
+        nodes, _ = build([sat, phone, host, tx, rx], {})
+        self.assertEqual(len(nodes), 3)
+        d = next(n for n in nodes if n["role"] == "client")
+        self.assertEqual(d["parent"], sat["id"])
+        self.assertEqual(d["rates"][0][0], 1)
+        self.assertEqual(d["port"], "bridge1")
+        self.assertEqual(d["router_rates"][0][0], 8)

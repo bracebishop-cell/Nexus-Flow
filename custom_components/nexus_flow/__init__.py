@@ -79,6 +79,9 @@ def records(hass):
                 "a": st.attributes,
                 "name": st.name,
                 "source": ent.platform if ent else "",
+                "uid": ent.unique_id if ent else "",
+                "entry": (ent.config_entry_id or "") if ent else "",
+                "device_name": (dev.name_by_user or dev.name) if dev else "",
                 "last": int(st.last_changed.timestamp()),
                 "model": dev.model if dev else "",
                 "mac": next((v for k, v in dev.connections if k == "mac"), "")
@@ -277,7 +280,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=010",
+        module_url=BASE + "/panel.js?v=020",
         require_admin=True,
     )
     app.tick()

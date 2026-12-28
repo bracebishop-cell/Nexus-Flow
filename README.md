@@ -32,11 +32,11 @@ If the living room TV starts buffering, select it on the map. Its highlighted pa
 
 ## Quick start
 
-You need a Home Assistant administrator account and existing network entities. Nexus Flow reads enabled trackers and sensors from [MikroTik Router](https://github.com/tomaae/homeassistant-mikrotik_router) and [TP-Link Deco](https://github.com/amosyuen/ha-tplink-deco). The dashboard does not need your router password.
+You need a Home Assistant administrator account and existing network entities. Nexus Flow reads enabled trackers and sensors from [MikroTik Extended](https://github.com/Csontikka/ha-mikrotik-extended) and [TP-Link Deco](https://github.com/dkwolf1/ha-deco). The dashboard does not need your router password.
 
 1. **Install** from [Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration) or [HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration). This is a custom repository. If asked, select **Integration** and restart Home Assistant.
 2. **[Add Nexus Flow](https://my.home-assistant.io/redirect/config_flow_start/?domain=nexus_flow)** under Settings → Devices & services. Refresh your browser and open Nexus Flow in the sidebar.
-3. **Map your sensors** in Nexus Flow → Settings. Choose separate gateway and internet connectivity sensors. Select WAN receive and transmit rates, then save monitoring.
+3. **Map your sensors** in Nexus Flow → Settings. Review the detected sources. Leave automatically matched fields empty or choose specific entities and save monitoring.
 4. **Review the map.** Check the main Deco and satellite uplinks. Leave client uplinks on Automatic to follow roaming.
 
 <details>
@@ -77,4 +77,4 @@ Nexus Flow stores settings, recent samples and event history in Home Assistant. 
 
 Read the [configuration guide](docs/setup.md) or [troubleshooting notes](docs/troubleshooting.md). When [reporting an issue](https://github.com/bracebishop-cell/Nexus-Flow/issues/new/choose), remove credentials, IP addresses, MAC addresses and identifying names from screenshots and logs.
 
-**Testing** · The first release was tested with simulated entities on Home Assistant Core 2026.2.3. Live hardware and the iOS companion app still need verification.
+**Testing** · Version 0.2.0 was tested with simulated entities on Home Assistant Core 2026.2.3. Live hardware and the iOS companion app still need verification.

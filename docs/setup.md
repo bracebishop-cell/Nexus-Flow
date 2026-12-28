@@ -1,4 +1,4 @@
-# Nexus Flow 0.1.0
+# Nexus Flow 0.2.0
 
 Nexus Flow adds an administrator-only Home Assistant sidebar panel for a MikroTik gateway and TP-Link Deco mesh. It reads existing entities locally. It does not configure your routers, scan addresses or log in to your hardware.
 
@@ -13,12 +13,34 @@ Nexus Flow adds an administrator-only Home Assistant sidebar panel for a MikroTi
 
 For older installations with HACS, [open the HACS repository](https://my.home-assistant.io/redirect/hacs_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration) or add `https://github.com/bracebishop-cell/Nexus-Flow` as a custom repository of type **Integration**.
 
+## Connect your existing integrations
+
+Open Nexus Flow → Settings. The source cards count the enabled sensor, binary sensor and tracker states for each supported integration. Counts represent entities, not unique devices. The dashboard uses registry identifiers and keeps working when an entity is renamed. The code was checked against [dkwolf1/ha-deco 4.9.1](https://github.com/dkwolf1/ha-deco/tree/1cd62f53b01828e6e5544ed5a989a85c668d1c74) and [Csontikka/ha-mikrotik-extended 0.19.0-beta.1](https://github.com/Csontikka/ha-mikrotik-extended/tree/afe3ba5140b8f367c592cad581748be4c8a3da3e). These versions are reference points, not minimum requirements.
+
+### MikroTik Extended
+
+- For a single router, CPU load, memory usage, temperature and uptime are matched automatically. Uptime may be a boot timestamp. System telemetry indicates that the router is reporting. Use an explicit connectivity sensor for independent reachability.
+- Enable Active WAN and port traffic RX and TX on the WAN interfaces. A single matching active route selects the WAN rates. For multiple active interfaces, routers or missing route data, map sensors manually.
+- Enable host trackers and optional client traffic sensors to see individual hosts. RX and TX link speeds are displayed separately from measured usage. Router-only clients appear under their logical gateway. This does not establish a direct cable connection.
+- Netwatch connectivity can be selected manually when it monitors an appropriate external target.
+
+### TP-Link Deco
+
+- Enable node and client trackers. A node availability binary sensor can represent a missing node tracker. For automatic parent links, client and satellite trackers must report their uplink.
+- Enable optional node diagnostics for backhaul speed, maximum speed, CPU, memory, client count and node totals. Radio levels retain their source scale.
+- Matching client MACs appear once. Deco supplies the preferred attachment and client rates. MikroTik supplies additional interface and traffic details. The rates are not added together. A manual uplink overrides association changes.
+- By default, internet status can use the main Deco reading. An independent external probe is preferable if the Deco operates as an access point.
+
+### Manual overrides
+
+Clear a source field and save monitoring to restore automatic detection. Existing overrides survive upgrades.
+
 ## Connect the readings
 
 | Field | Select |
 |---|---|
 | Gateway connectivity | A binary sensor or tracker that reports router reachability. An Ethernet link sensor only measures its own port. |
-| Internet reachability | A separate external reachability binary sensor. Leaving it blank keeps internet status Unknown. |
+| Internet reachability | A separate external reachability binary sensor. When blank, the main Deco internet reading is used if available. |
 | WAN download / upload | MikroTik WAN receive / transmit rates on the same internet-facing interface. Pick rates such as bit/s, Mbps, kB/s or MiB/s. Cumulative byte counters are ignored. |
 | Latency / packet loss | External probe sensors in ms and %. |
 | CPU, memory, temperature, uptime | Existing MikroTik sensor readings with their original units. |

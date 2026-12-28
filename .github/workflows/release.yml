@@ -1,0 +1,40 @@
+name: Validate and release Nexus Flow
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check integration and frontend
+        run: |
+          python3 -B -m unittest discover -s tests
+          node --check custom_components/nexus_flow/www/map.js
+          node --check custom_components/nexus_flow/www/panel.js
+          python3 -m json.tool hacs.json > /dev/null
+          python3 -m json.tool custom_components/nexus_flow/manifest.json > /dev/null
+  release:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release Nexus Flow '))
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish a versioned integration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version=$(python3 -c 'import json,re; v=json.load(open("custom_components/nexus_flow/manifest.json"))["version"]; assert re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+",v); print(v)')
+          test -f "releases/$version.md"
+          if gh release view "$version" > /dev/null 2>&1; then exit 0; fi
+          gh release create "$version" --target "$GITHUB_SHA" --title "Nexus Flow $version" --notes-file "releases/$version.md" --latest

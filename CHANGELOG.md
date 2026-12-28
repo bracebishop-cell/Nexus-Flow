@@ -1,5 +1,18 @@
 # Release notes
 
+## [0.2.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.2.0)
+
+Nexus Flow now reads the existing Home Assistant entities from [dkwolf1/ha-deco](https://github.com/dkwolf1/ha-deco) and [Csontikka/ha-mikrotik-extended](https://github.com/Csontikka/ha-mikrotik-extended).
+
+- See detected entity counts, the active WAN and automatic source selections in Settings.
+- Follow a single active WAN across failover when its interface rate sensors are enabled.
+- Inspect Deco backhaul speed, radio levels, CPU, memory and connected client counts where reported.
+- Merge matching client MACs, preserve the Deco path and inspect MikroTik interface and client traffic details in the same panel.
+
+Update through Marketplace, restart Home Assistant and refresh your browser. Existing manual selections take priority. Clear a mapping and save monitoring to use automatic selection. The integrations must already be configured and their relevant entities enabled.
+
+[Install Nexus Flow](https://my.home-assistant.io/redirect/marketplace_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration) · [Setup guide](https://github.com/bracebishop-cell/Nexus-Flow/blob/main/docs/setup.md)
+
 ## [0.1.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.1.0)
 
 First public release for Home Assistant administrators.

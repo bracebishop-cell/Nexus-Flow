@@ -86,7 +86,28 @@ function showCard(resetForm = false) {
     $('subtitle').textContent = n.entity || 'Assign gateway connectivity in Settings'
     let rows = {
         'Status': n.status,
+        'Source': n.provider,
+        'Status source': n.evidence,
         'Model': n.model,
+        'Hardware': n.hardware,
+        'Reserved IP': n.reserved,
+        'Uplink source': n.uplink_source,
+        'Backhaul': n.backhaul && fmt(n.backhaul),
+        'Max backhaul': n.capacity && fmt(n.capacity),
+        '2.4 GHz level': n.radio24,
+        '5 GHz level': n.radio5,
+        'Deco CPU': n.cpu && fmt(n.cpu),
+        'Deco memory': n.memory && fmt(n.memory),
+        'Reported clients': n.reported_clients && fmt(n.reported_clients),
+        'Traffic source': n.rate_source,
+        'Router interface': n.port,
+        'Router tracker': n.router_status,
+        'Router last seen': n.router_seen,
+        'MikroTik signal': n.router_signal,
+        'Wireless TX link': n.tx_link,
+        'Wireless RX link': n.rx_link,
+        'Router client RX': n.router_rates?.[0] && fmt(n.router_rates[0]),
+        'Router client TX': n.router_rates?.[1] && fmt(n.router_rates[1]),
         'Firmware': n.firmware,
         'Network': n.ssid,
         'Download': n.rates?.[0] ? fmt(n.rates[0]) : '',
@@ -100,9 +121,10 @@ function showCard(resetForm = false) {
     }
     if (n.status !== 'Online') {
         delete rows.Download;
-        delete rows.Upload
+        delete rows['Router client RX']; delete rows['Router client TX']; delete rows.Upload
     }
     if (n.role !== 'client') rows['Online clients'] = db.nodes.filter(v => v.parent === n.id && v.role === 'client' && v.status === 'Online').length
+    if(n.role==='router')rows['Active WAN']=db.metrics.sources?.wan;
     if (n.role === 'router') keys.slice(2).forEach((k, i) => rows[titles[i + 2]] = fmt(db.metrics[k]))
     $('data').innerHTML = Object.entries(rows).filter(([k, v]) => v !== undefined && v !== '').map(([k, v]) => '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>').join('')
     $('pathTitle').textContent = chain(chosen)[0] === 0 ? 'Connection path' : 'Partial path · uplink unassigned'
@@ -156,7 +178,7 @@ function display() {
     $('next').disabled = page === pages - 1
     let m = db.metrics
     let checks = all.filter(n => n.role !== 'client' || n.critical).map(n => n.status)
-    if (db.cfg.map.internet) checks.push(m.internet)
+    if (db.cfg.map.internet || m.sources?.automatic?.internet) checks.push(m.internet)
     if (m.loss && m.loss[1] === '%') checks.push(m.loss[0] <= 2 ? 'Online' : 'Offline')
     if (m.latency && m.latency[1] === 'ms') checks.push(m.latency[0] <= 100 ? 'Online' : 'Offline')
     let known = checks.filter(v => v !== 'Unknown'),
@@ -187,9 +209,9 @@ function other() {
         m = db.metrics
     if (tab === 'Devices' || tab === 'Mesh') {
         let list = db.nodes.map((v, i) => [v, i]).filter(([v]) => tab === 'Devices' || ['main', 'deco'].includes(v.role))
-        body = '<input id=filter placeholder="Search device, IP, entity or MAC" oninput="filterList()">' + (list.map(([n, i]) => '<button class=row onclick="jump(' + i + ')"><strong>' + esc(n.name) + '</strong><span>' + esc([n.ip, n.mac, n.entity].filter(Boolean).join(' · ')) + '</span><span>' + esc(db.nodes.find(v => v.id === n.parent)?.name || n.hint || '—') + ' · ' + esc(n.link) + ' ' + esc(n.signal) + '</span><b>' + esc(n.status) + '</b></button>').join('') || '<p>Assign Deco roles in Settings.</p>')
+        body = (tab==='Mesh'?sourcePanel():'')+'<input id=filter placeholder="Search device, IP, entity or MAC" oninput="filterList()">' + (list.map(([n, i]) => '<button class=row onclick="jump(' + i + ')"><strong>' + esc(n.name) + '</strong><span>' + esc([n.ip, n.mac, n.entity].filter(Boolean).join(' · ')) + '</span><span>' + esc(db.nodes.find(v => v.id === n.parent)?.name || n.hint || '—') + ' · ' + esc(n.link) + ' ' + esc(n.signal)+(n.backhaul?' · '+esc(fmt(n.backhaul)):'')+(n.reported_clients?' · '+esc(n.reported_clients[0])+' clients':'') + '</span><b>' + esc(n.status) + '</b></button>').join('') || '<p>Assign Deco roles in Settings.</p>')
     } else if (tab === 'Router') {
-        body = '<button onclick="jump(0)">Inspect gateway ↗</button>' + keys.slice(2).map((k, i) => '<div class=row>' + titles[i + 2] + '<b>' + esc(fmt(m[k])) + '</b></div>').join('') + '<h2>Interface and router entities</h2>' + cat.filter(x => x[2].includes('mikrotik') && x[0].startsWith('sensor.')).map(r => '<div class=row>' + esc(r[1]) + '<span>' + esc(r[0]) + '</span><b>' + esc(r.slice(3).join(' ')) + '</b></div>').join('')
+        body = sourcePanel()+'<button onclick="jump(0)">Inspect gateway ↗</button>' + keys.slice(2).map((k, i) => '<div class=row>' + titles[i + 2] + '<b>' + esc(fmt(m[k])) + '</b></div>').join('') + '<h2>Interface and router entities</h2>' + cat.filter(x => x[2].includes('mikrotik') && x[0].startsWith('sensor.')).map(r => '<div class=row>' + esc(r[1]) + '<span>' + esc(r[0]) + '</span><b>' + esc(r.slice(3).join(' ')) + '</b></div>').join('')
     } else if (tab === 'Events') {
         body = db.events.map(([t, n, v]) => '<div class=row><small>' + stamp(t) + '</small><strong>' + esc(n) + '</strong>' + esc(v) + '</div>').join('') || '<p>Waiting for network state changes.</p>'
     } else if (tab === 'Analytics') {
@@ -226,10 +248,19 @@ function options(list, v) {
     return list.map(([id, label]) => '<option value="' + esc(id) + '" ' + (v === id ? 'selected' : '') + '>' + esc(label) + '</option>').join('')
 }
 
+function sourcePanel(){
+    const src=db.metrics.sources||{}, counts=src.counts||{}
+    const cards=[['TP-Link Deco',counts.tplink_deco],['MikroTik Extended',counts.mikrotik_extended],['Active WAN',src.wan||'Not reported']]
+    return '<div class="sources">'+cards.map(([k,v],j)=>'<div><small>'+k+'</small><strong>'+esc(j===2?v:(v?v+' entities':'Not detected'))+'</strong></div>').join('')+'</div>'
+}
+function autoHint(key){
+    const detected=db.metrics.sources?.automatic?.[key] || (key==='router' && db.nodes[0]?.evidence ? db.nodes[0].entity : '')
+    return detected?'Auto · '+detected:'Choose entity'
+}
 function settings() {
     rev = db.revision
     let config = db.cfg
-    $('extra').innerHTML = '<h2>Source mappings</h2><p>Use connectivity sensors for the router and internet. Choose WAN rates, not byte counters. Empty fields remain unknown.</p><datalist id=entities>' + cat.map(r => '<option value="' + esc(r[0]) + '">' + esc(r[1] + ' · ' + r[2] + ' · ' + r[4]) + '</option>').join('') + '</datalist><div class=fields>' + keys.map((k, j) => '<label>' + titles[j] + '<input list=entities id=m' + j + ' value="' + esc(config.map[k]) + '" placeholder="Select entity"></label>').join('') + '</div><p><label><input type=checkbox id=alerts ' + (config.alerts ? 'checked' : '') + '> Home Assistant notifications for infrastructure and critical devices offline for two minutes</label></p><button onclick="saveMetrics()">Save monitoring</button><h2>Device mapping</h2><p>Choose a tracker below or enter a connectivity entity. Assign the main Deco first, then satellites and clients. Unassigned links have no line.</p><select id=existing onchange="editDevice(this.value)">' + options([...db.nodes.map(n => [n.id, n.name + ' · ' + n.role]), ...Object.keys(config.devices).filter(k => !db.nodes.some(n => n.id === k)).map(k => [k, k + ' · override']), ['', 'Add another entity…']], openId || 'gateway') + '</select><div id=form></div>'
+    $('extra').innerHTML = sourcePanel()+'<h2>Source mappings</h2><p>Leave a field empty for automatic selection. Your selections take priority. Select an external reachability sensor for an independent internet check.</p><datalist id=entities>' + cat.map(r => '<option value="' + esc(r[0]) + '">' + esc(r[1] + ' · ' + r[2] + ' · ' + r[4]) + '</option>').join('') + '</datalist><div class=fields>' + keys.map((k, j) => '<label>' + titles[j] + '<input list=entities id=m' + j + ' value="' + esc(config.map[k]) + '" placeholder="' + esc(autoHint(k)) + '"><small>'+esc(config.map[k]?'Manual override':autoHint(k))+'</small></label>').join('') + '</div><p><label><input type=checkbox id=alerts ' + (config.alerts ? 'checked' : '') + '> Home Assistant notifications for infrastructure and critical devices offline for two minutes</label></p><button onclick="saveMetrics()">Save monitoring</button><h2>Device mapping</h2><p>Choose a tracker below or enter a connectivity entity. Assign the main Deco first, then satellites and clients. Unassigned links have no line.</p><select id=existing onchange="editDevice(this.value)">' + options([...db.nodes.map(n => [n.id, n.name + ' · ' + n.role]), ...Object.keys(config.devices).filter(k => !db.nodes.some(n => n.id === k)).map(k => [k, k + ' · override']), ['', 'Add another entity…']], openId || 'gateway') + '</select><div id=form></div>'
     editDevice($('existing').value)
 }
 
@@ -632,7 +663,7 @@ function frame(now) {
         else if (!/ether|wired|lan/i.test(nodes[i].link)) ctx.setLineDash([2, 5]);
         path(Q, null, col, focus ? 4 : hot ? 3.4 : 2.2);
         ctx.setLineDash([])
-        if (nodes[i].status !== 'Online' || nodes[u].status !== 'Online') return
+        if (nodes[i].status !== 'Online' || nodes[u].status === 'Offline') return
         for (let j = 0; j < 2; j++) {
             let rate = rates[j]?.[0];
             if (!(rate > 0)) continue;
