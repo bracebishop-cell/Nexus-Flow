@@ -1,5 +1,9 @@
 # Release notes
 
+## [0.9.2](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.9.2)
+
+Add optional standard RouterOS API on private IPv4 networks. Verified API-SSL remains the default.
+
 ## [0.9.1](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.9.1)
 
 Show detected readings, match Home Assistant Ping sensors and measure traffic on confirmed router links.

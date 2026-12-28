@@ -15,11 +15,12 @@
     "step": {
       "init": {
         "title": "Optional RouterOS connection",
-        "description": "Use a dedicated read-only API account and a trusted API-SSL certificate matching the host. Enter the password each time you save. Turn off to forget these credentials and keep using Home Assistant entities.",
+        "description": "Use a dedicated read-only account. API-SSL verifies the router certificate by default. Standard API sends the password and data unencrypted. Only enable it on a trusted private network. Enter the password each time you save. Turn off to forget these credentials and keep using Home Assistant entities.",
         "data": {
           "enabled": "Read RouterOS directly",
           "host": "Router host or IP",
-          "port": "API-SSL port",
+          "plain_api": "Use standard API without a certificate (unencrypted, TCP 8728)",
+          "port": "API-SSL port (ignored for standard API)",
           "username": "Username",
           "password": "Password",
           "collect": "Receive NetFlow v5 on UDP 2055 (trusted LAN only)",
@@ -32,7 +33,8 @@
     "error": {
       "required": "Enter the router host, username and password.",
       "certificate": "The certificate is untrusted or does not match the host.",
-      "cannot_connect": "Check the API-SSL endpoint, read permissions and login.",
+      "private_host": "Standard API requires a private IPv4 address such as 192.168.8.1. Omit the port and URL prefix.",
+      "cannot_connect": "Check the selected API service, host, login and API/read permissions.",
       "networks": "Enter private IPv4 addresses and comma-separated LAN CIDRs covering both addresses."
     }
   }

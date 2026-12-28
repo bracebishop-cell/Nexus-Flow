@@ -1,4 +1,4 @@
-"""Optional local RouterOS API-SSL reader. No writes or remote commands."""
+"""Optional local RouterOS API reader. No writes or remote commands."""
 
 from functools import partial
 import ssl
@@ -62,20 +62,42 @@ def read_tables(api, trap):
     return result
 
 
+def plain_host(host):
+    """Accept only literal RFC 1918 addresses for unencrypted connections."""
+    from ipaddress import IPv4Address, IPv4Network
+
+    try:
+        addr = IPv4Address(host)
+    except ValueError:
+        return False
+    return str(addr) == host and any(
+        addr in IPv4Network(net)
+        for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+    )
+
+
 def fetch(options):
     from librouteros import connect
     from librouteros.exceptions import TrapError, MultiTrapError
 
     host = options["host"]
-    ctx = ssl.create_default_context()
+    transport = {}
+    if options.get("plain_api") is True:
+        if not plain_host(host):
+            raise ValueError("Standard API requires a private IPv4 address")
+        port = 8728
+    else:
+        port = options.get("port", 8729)
+        ctx = ssl.create_default_context()
+        transport["ssl_wrapper"] = partial(ctx.wrap_socket, server_hostname=host)
     api = connect(
         host,
         options["username"],
         options["password"],
-        port=options["port"],
+        port=port,
         timeout=5,
         encoding="utf-8",
-        ssl_wrapper=partial(ctx.wrap_socket, server_hostname=host),
+        **transport,
     )
     try:
         return read_tables(api, (TrapError, MultiTrapError))

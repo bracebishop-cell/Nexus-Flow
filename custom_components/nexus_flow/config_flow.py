@@ -23,7 +23,7 @@ class NexusFlowConfigFlow(config_entries.ConfigFlow, domain="nexus_flow"):
 
 class RouterOptions(config_entries.OptionsFlowWithReload):
     async def async_step_init(self, user_input=None):
-        from .router import fetch
+        from .router import fetch, plain_host
         from homeassistant.helpers.selector import (
             TextSelector,
             TextSelectorConfig,
@@ -59,6 +59,8 @@ class RouterOptions(config_entries.OptionsFlowWithReload):
                 )
             elif not all(user_input.get(k) for k in ("host", "username", "password")):
                 errors["base"] = "required"
+            elif user_input.get("plain_api") and not plain_host(user_input["host"]):
+                errors["base"] = "private_host"
             else:
                 try:
                     await self.hass.async_add_executor_job(fetch, user_input)
@@ -76,6 +78,9 @@ class RouterOptions(config_entries.OptionsFlowWithReload):
                 {
                     vol.Required("enabled", default=prev.get("enabled", False)): bool,
                     vol.Optional("host", default=prev.get("host", "")): str,
+                    vol.Required(
+                        "plain_api", default=prev.get("plain_api", False)
+                    ): bool,
                     vol.Required("port", default=prev.get("port", 8729)): vol.All(
                         vol.Coerce(int), vol.Range(min=1, max=65535)
                     ),

@@ -123,5 +123,5 @@ function monitorSnapshot(n){
 }
 function readerSummary(){
     const r=db.metrics.direct||{}
-    return '<details class=linkHealth><summary>Automatic data · RouterOS '+esc(r.status||'Disabled')+'</summary><small>Home Assistant entities are read automatically. '+esc(r.tables?.length?'Router tables available · '+r.tables.join(', '):'For extra data, open Settings → Devices & services → Nexus Flow → Configure → Read RouterOS directly. Use a read-only API account and trusted API-SSL certificate.')+'</small></details>'
+    return '<details class=linkHealth><summary>Automatic data · RouterOS '+esc([r.status||'Disabled',r.status==='Connected'?r.transport:''].filter(Boolean).join(' · '))+'</summary><small>Home Assistant entities are read automatically. '+esc(r.tables?.length?'Router tables available · '+r.tables.join(', '):'For extra data, open Settings → Devices & services → Nexus Flow → Configure → Read RouterOS directly. Choose API-SSL or standard API on a trusted LAN.')+'</small></details>'
 }

@@ -725,6 +725,41 @@ class NetworkSetupTests(unittest.TestCase):
         }
         self.cfg = {"devices": self.opts}
 
+    def test_router_transport(self):
+        from unittest.mock import MagicMock, patch
+        from nf_test.router import fetch
+
+        lib = MagicMock()
+        exceptions = MagicMock()
+        exceptions.TrapError = exceptions.MultiTrapError = RuntimeError
+        opts = dict(host="192.168.8.1", username="reader", password="test", port=8729)
+        with patch.dict(
+            sys.modules, {"librouteros": lib, "librouteros.exceptions": exceptions}
+        ):
+            fetch(dict(opts, plain_api=True))
+            self.assertEqual(lib.connect.call_args.kwargs["port"], 8728)
+            self.assertNotIn("ssl_wrapper", lib.connect.call_args.kwargs)
+            lib.connect.return_value.close.assert_called_once()
+            for host in (
+                "8.8.8.8",
+                "router.local",
+                "127.0.0.1",
+                "192.168.8.1:8728",
+                "169.254.1.1",
+            ):
+                with self.assertRaises(ValueError):
+                    fetch(dict(opts, host=host, plain_api=True))
+            lib.connect.assert_called_once()
+            fetch(opts)
+            self.assertEqual(lib.connect.call_args.kwargs["port"], 8729)
+            wrapper = lib.connect.call_args.kwargs["ssl_wrapper"]
+            self.assertTrue(wrapper.func.__self__.check_hostname)
+            self.assertEqual(wrapper.keywords["server_hostname"], opts["host"])
+            lib.connect.side_effect = OSError("TLS failed")
+            with self.assertRaises(OSError):
+                fetch(opts)
+            self.assertEqual(lib.connect.call_count, 3)
+
     def test_port_samples(self):
         from nf_test.router import sample_rates
 

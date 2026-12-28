@@ -260,7 +260,13 @@ class Monitor:
                 mac = mac_key(n["mac"])
                 if mac in book and n["id"] in cfg.get("devices", {}):
                     book[mac]["entity"] = n["id"]
-        metrics["direct"] = {"status": self.router_state, "tables": list(self.tables)}
+        metrics["direct"] = {
+            "status": self.router_state,
+            "tables": list(self.tables),
+            "transport": "Standard API · unencrypted"
+            if self.options.get("plain_api")
+            else "API-SSL",
+        }
         if commit:
             self.insight = insights.observe(
                 self.data, nodes, metrics, rows, now, dt_util.now()
@@ -535,7 +541,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=091",
+        module_url=BASE + "/panel.js?v=092",
         require_admin=True,
     )
     if entry.options.get("collect"):

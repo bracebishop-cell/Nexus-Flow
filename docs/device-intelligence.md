@@ -42,7 +42,7 @@ Nexus Flow samples presence and traffic every 15 seconds. Online duration starts
 
 ## Optional direct MikroTik reader
 
-Existing setups can continue using Home Assistant entities alone. For extra evidence, go to **Settings → Devices & services → Nexus Flow → Configure**. Use a dedicated account with read and API access only. The reader requires API-SSL, defaults to port 8729 and verifies the certificate against the Home Assistant environment's trust store. Use a matching hostname. Restrict access to Home Assistant on the trusted LAN. Keep the option off if those requirements cannot be met.
+Existing setups can continue using Home Assistant entities alone. For extra evidence, go to **Settings → Devices & services → Nexus Flow → Configure**. Use a dedicated account with read and API access only. By default the reader uses API-SSL, defaults to port 8729 and verifies the certificate against the Home Assistant environment's trust store. Use a matching hostname. Restrict access to Home Assistant on the trusted LAN. For a trusted private IPv4 network you can explicitly choose **Use standard API without a certificate**. This always uses TCP 8728 and ignores the API-SSL port. Credentials and telemetry travel in cleartext. Restrict the service to authorized hosts and keep it off the WAN. A certificate error never switches modes automatically.
 
 Enter credentials only in Home Assistant. They are saved in the integration's config entry. Turning the option off and submitting clears the connection options. Existing backups may retain earlier values.
 

@@ -4,7 +4,7 @@
 
 ## Automatic monitoring
 
-Start with **Setup → Automatic data**. Existing Home Assistant entities work without router credentials. To read additional tables, open **Settings → Devices & services → Nexus Flow → Configure**, enable **Read RouterOS directly** and enter the host, API-SSL port (default 8729) and dedicated read-only credentials in Home Assistant. See [connection requirements](device-intelligence.md). A connected reader shows the accessible tables. Allow two successful polls for port speeds.
+Start with **Setup → Automatic data**. Existing Home Assistant entities work without router credentials. To read additional tables, open **Settings → Devices & services → Nexus Flow → Configure**, enable **Read RouterOS directly** and enter the host and dedicated read-only credentials in Home Assistant. Choose verified API-SSL (default 8729) or enable **Use standard API without a certificate** for a private IPv4 address (unencrypted TCP 8728). See [connection requirements](device-intelligence.md). A connected reader shows the accessible tables. Allow two successful polls for port speeds.
 
 Select a device to see a snapshot of its readings. Reopen it to refresh. Leave **Manual sensor overrides** blank unless you want to select a specific source. If the bridge learned a MAC on a port, the editor shows that port and its total traffic when available. This can include many devices. For directly attached network equipment, select the router as the upstream device and pick its actual interface from the port suggestions to use its rates and health. LAN transmit is downstream. WAN receive is download. A port behind another switch requires evidence from that switch or a manual connection.
 

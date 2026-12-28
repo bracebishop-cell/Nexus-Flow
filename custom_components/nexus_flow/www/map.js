@@ -523,7 +523,7 @@ function settings() {
     root.innerHTML=heading('Settings','Saved in Home Assistant')+'<div id=preferences></div>'
     const direct=db.metrics.direct
     const routerInfo=document.createElement('details')
-    routerInfo.innerHTML='<summary>RouterOS · '+esc(direct.status)+'</summary><p>Optional read-only connection. Open Home Assistant → Settings → Devices & services → Nexus Flow → Configure. Use a trusted API-SSL certificate and a read-only account.</p><small>'+esc(direct.tables.join(' · '))+'</small>'
+    routerInfo.innerHTML='<summary>RouterOS · '+esc(direct.status)+'</summary><p>Optional read-only connection. Open Home Assistant → Settings → Devices & services → Nexus Flow → Configure. Use a dedicated read-only account. '+esc(direct.transport||'')+'</p><small>'+esc(direct.tables.join(' · '))+'</small>'
     root.append(routerInfo)
     let current
     for(const el of elements){
