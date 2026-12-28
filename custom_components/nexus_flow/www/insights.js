@@ -1,8 +1,8 @@
 // Analytics workspace. Historical views are isolated from the live map.
 let lens=0, heat=false, historyFrames=[], replayTimer, plan
-const lenses=['Health','Internet','Traffic','Events','Services','Replay','Floor plan']
+const lenses=['Health','Internet','Traffic','Events','Services','Replay','Floor plan','Inventory']
 function analytics(){
-    const body=[nowView,ispView,trafficView,timeline,serviceView,replayView,planView][lens]()
+    const body=[nowView,ispView,trafficView,timeline,serviceView,replayView,planView,auditView][lens]()
     return '<label class=reports>Report<select id=report onchange="selectLens(Number(this.value))">'+options(lenses.map((x,i)=>[i,x]),lens)+'</select></label>'+body
 }
 async function selectLens(i){
@@ -29,18 +29,18 @@ function nowView(){
     const impact=Object.entries(d.faults).filter(([,ids])=>ids.length).map(([id,ids])=>insightCard(db.nodes.find(n=>n.id===id)?.name,joinNames(ids),id,ids.length+' downstream','risk')).join('')
     return '<section class=pulse><div class=dial style="--score:'+(d.score||0)+'%"><strong>'+(d.score??'—')+'</strong></div><div><h2>Network health</h2><small>'+d.checks.length+' weighted checks · '+d.findings.length+' findings</small></div></section>'+
     '<details><summary>Score breakdown</summary>'+checks+'<p>Traffic patterns need 30 samples per hourly time slot. Unknown checks are excluded. Warnings earn half credit on monitored equipment.</p></details>'+
-    (impact?'<h3>Possible downstream impact</h3>'+groupCards(impact):'')+
+    incidentView()+(impact?'<h3>Possible downstream impact</h3>'+groupCards(impact):'')+
     (findings?'<h3>Diagnostics</h3>'+groupCards(findings):'')+classicCharts()
 }
 const decimal=x=>x==null?'—':Math.round(x*10)/10
-function ispView(){
+function ispView(printing=false){
     const d=insights(),days=Object.entries(d.days).reverse()
     const sum=k=>days.reduce((s,[,day])=>s+day[k],0)
     function avg(k){let a=0,b=0;for(const [,day] of days){a+=day[k][0];b+=day[k][1]}return b?decimal(a/b)+' ms':'—'}
     const known=sum('up')+sum('down')
-    return heading('ISP report',days.length+' days with data · last 30 days')+'<div class=tiles>'+tile('Sampled uptime',known?(100*sum('up')/known).toFixed(2)+'%':'—')+tile('Outages',d.outages.length)+tile('Latency',avg('latency'))+tile('Mean jitter',avg('jitter'))+'</div>'+
+    return heading('ISP report',days.length+' days with data · last 30 days')+(printing?'':internetTools())+'<div class=tiles>'+tile('Sampled uptime',known?(100*sum('up')/known).toFixed(2)+'%':'—')+tile('Outages',d.outages.length)+tile('Latency',avg('latency'))+tile('Mean jitter',avg('jitter'))+'</div>'+
     '<h3>Latency under load</h3><div class=tiles>'+tile('Idle · ms',decimal(d.idle))+tile('Busy · ms',decimal(d.busy))+'</div><p><small>Set both WAN speeds in Setup → Settings → Advanced sources. Five samples per load band required. Jitter uses the change between consecutive minute readings.</small></p>'+
-    '<h3>Outage log</h3>'+groupCards(d.outages.map(o=>insightCard(stamp(o.start),o.cause+' · '+o.affected+' online clients at onset · '+o.power.map(x=>x.join(' ')).join(' · '),undefined,o.end?duration(o.end-o.start)+(o.gap?' · gap':''):'Ongoing','risk')).join('')||insightCard('No recorded outages','Unknown periods are excluded.'))+
+    '<h3>Outage log</h3>'+groupCards(d.outages.map(o=>insightCard(stamp(o.start),o.cause+' · '+o.affected+' online clients at onset'+(printing?'':' · '+o.power.map(x=>x.join(' ')).join(' · ')),undefined,o.end?duration(o.end-o.start)+(o.gap?' · gap':''):'Ongoing','risk')).join('')||insightCard('No recorded outages','Unknown periods are excluded.'))+
     '<h3>Daily coverage</h3>'+days.map(([day,v])=>'<div class=sensor><span>'+esc(day)+'<small>'+(v.up+v.down)+' known minutes · '+v.unknown+' unknown</small></span><span>'+v.down+' down<small>'+(v.loss[1]?decimal(v.loss[0]/v.loss[1])+'% loss':'Loss unavailable')+'</small></span></div>').join('')
 }
 function trafficView(){
@@ -144,13 +144,18 @@ function sourceView(){
     ['download','upload'].map(k=>'<label>WAN '+k+' · Mbps<input type=number min=0.01 max=1000000 step=any name="'+k+'" value="'+esc(c[k])+'"></label>').join('')+'</div>'+
     ['VPN','Camera','Power'].map((k,i)=>'<label>'+['VPN status, handshake or speeds','Frigate camera FPS or availability','Grid status or inverter mode'][i]+'<input multiple list=intelIds name="'+k+'" value="'+esc((c[k]||[]).join(', '))+'"></label>').join('')+
     '<label><input type=checkbox name=fresh '+(c.new?'checked':'')+'> Notify on newly observed clients</label>'+
-    '<details><summary>Link Frigate streams to devices</summary><p>Choose camera FPS or availability per client.</p>'+db.nodes.map((n,i)=>n.role!=='client'?'':'<label>'+esc(n.name)+'<input list=intelIds name="stream'+i+'" value="'+esc(c.streams?.[n.id])+'"></label>').join('')+'</details>'+
+    extraSources(c)+'<details><summary>Link Frigate streams to devices</summary><p>Choose camera FPS or availability per client.</p>'+db.nodes.map((n,i)=>n.role!=='client'?'':'<label>'+esc(n.name)+'<input list=intelIds name="stream'+i+'" value="'+esc(c.streams?.[n.id])+'"></label>').join('')+'</details>'+
     '<details><summary>Wi-Fi channel sensors</summary>'+db.nodes.map((n,i)=>n.role==='client'?'':'<h3>'+esc(n.name)+'</h3><div class=fields>'+['channel','channel_utilization'].map(k=>'<label>'+k.replace('_',' ')+'<input list=intelIds name="'+k+i+'" value="'+esc(c.radio?.[n.id]?.[k])+'"></label>').join('')+'</div>').join('')+'</details>'
 }
 async function saveIntel(e){
     e.preventDefault()
     if(Number(e.target.dataset.revision)!==db.revision)return alert('Settings changed elsewhere. Reopen Settings before saving.')
     const f=new FormData(e.target),c={new:f.has('fresh'),streams:{...db.cfg.intel?.streams},radio:{...db.cfg.intel?.radio}}
+    const targets=[...new Set(f.get('targets').split(',').map(x=>x.trim()).filter(Boolean))]
+    if(targets.length>8||targets.some(x=>!x.startsWith('binary_sensor.')))return alert('Choose up to eight binary sensor entities.')
+    c.targets=targets
+    if(f.get('dns').trim())c.dns=f.get('dns').trim()
+    if(f.get('speed_entity')){c.speed_entity=f.get('speed_entity');c.speed_hour=Number(f.get('speed_hour'))}
     for(const k of ['download','upload'])if(f.get(k))c[k]=Number(f.get(k))
     for(const k of ['VPN','Camera','Power'])c[k]=[...new Set(f.get(k).split(',').map(x=>x.trim()).filter(Boolean))]
     db.nodes.forEach((n,i)=>{if(n.role!=='client')c.radio[n.id]=Object.fromEntries(['channel','channel_utilization'].map(k=>[k,f.get(k+i)?.trim()]).filter(x=>x[1]))})

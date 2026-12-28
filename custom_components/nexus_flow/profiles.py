@@ -4,7 +4,49 @@ import re
 from collections import defaultdict, Counter
 from .sources import mac_key
 
+MODELS = [
+    "Router",
+    "Deco S4 / E4",
+    "Laptop",
+    "Phone",
+    "TV",
+    "Streaming box",
+    "Tablet",
+    "Server",
+    "Camera",
+    "Console",
+    "Printer",
+    "Smart home",
+    "Switch",
+    "Access point",
+    "Desktop",
+    "Speaker",
+    "Generic",
+    "MikroTik hAP ax³",
+    "Outdoor AP",
+    "Huawei 5G CPE",
+    "PoE switch",
+    "NVR / DVR",
+    "Fibre ONT",
+    "NAS",
+    "UPS",
+    "Solar inverter",
+    "Dome camera",
+    "Video doorbell",
+    "Mini PC",
+    "IoT board",
+    "Server rack",
+    "Wireless bridge",
+]
 RULES = [
+    ("Dome camera", 26, r"dome.?cam"),
+    ("Video doorbell", 27, r"doorbell"),
+    ("Solar inverter", 25, r"inverter|sunsynk|deye"),
+    ("Mini PC", 28, r"mini.?pc|intel.?nuc"),
+    ("IoT board", 29, r"esp32|esp8266|btt.?cb1"),
+    ("Recorder", 21, r"\b(?:nvr|dvr)\b"),
+    ("NAS", 23, r"synology|qnap|diskstation"),
+    ("UPS", 24, r"\bups\b|smart.?ups"),
     ("Desktop", 14, r"desktop|workstation|optiplex|thinkcentre|mac.?mini|imac"),
     ("Speaker", 15, r"speaker|sonos|homepod|echo.?dot|nest.?audio"),
     ("Switch", 12, r"ethernet.?switch|network.?switch|tl-sg[0-9]+"),
@@ -213,7 +255,32 @@ def identify(
             ):
                 if h.get(attr) is not None:
                     n[key] = h[attr]
+        opt = cfg.get("devices", {}).get(
+            n["id"], cfg.get("devices", {}).get(n.get("also"), {})
+        )
+        n["trust"] = opt.get("trust", "unknown")
         if n["role"] != "client":
+            info = registry.get(m, {})
+            for field in ("model", "vendor", "firmware"):
+                if info.get(field) and not n.get(field):
+                    n[field] = info[field]
+            hint = (n["name"] + " " + str(n.get("model") or "")).lower()
+            if "asset" in opt:
+                n.update(asset=opt["asset"], confidence="Manual")
+            elif n.get("huawei"):
+                n["asset"] = 19
+            elif "hap ax3" in hint or "hap ax³" in hint or "c52ig" in hint:
+                n["asset"] = 17
+            elif "outdoor" in hint and n["role"] == "ap":
+                n["asset"] = 18
+            elif "poe" in hint and n["role"] == "switch":
+                n["asset"] = 20
+            elif n["role"] == "equipment":
+                for _, asset, pattern in RULES:
+                    if re.search(pattern, hint):
+                        n["asset"] = asset
+                        break
+            n["kind"] = MODELS[n["asset"]]
             continue
         p = book.get(m, {})
         info = registry.get(m, {})
@@ -259,25 +326,7 @@ def identify(
         if "asset" not in opt:
             n["asset"] = 16
         else:
-            n["kind"] = [
-                "Router",
-                "Deco",
-                "Computer",
-                "Phone",
-                "TV",
-                "Streaming box",
-                "Tablet",
-                "Server",
-                "Camera",
-                "Console",
-                "Printer",
-                "Smart home",
-                "Switch",
-                "Access point",
-                "Desktop",
-                "Speaker",
-                "Generic",
-            ][n["asset"]]
+            n["kind"] = MODELS[n["asset"]]
             n["confidence"] = "Manual"
         origin = (
             "Registry"

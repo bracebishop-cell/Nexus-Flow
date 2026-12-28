@@ -1,7 +1,7 @@
 {
   "domain": "nexus_flow",
   "name": "Nexus Flow",
-  "version": "0.9.3",
+  "version": "1.0.0",
   "config_flow": true,
   "dependencies": [
     "frontend",

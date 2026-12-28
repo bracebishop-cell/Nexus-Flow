@@ -28,3 +28,21 @@
  .studioTools{padding:8px 6px;gap:4px;flex-wrap:wrap}
  .studioTools button,#cam button{font-size:12px;padding:8px 9px}
 }
+#cam{position:static;justify-content:center;padding:5px;background:#0d1c2a}#stage{display:flex;flex-direction:column}#world{min-height:0;flex:1}#cam button{min-height:32px;padding:5px 16px}
+#work3 .automatic{color:#65dcc4;font-size:11px}
+.spark svg{display:block;width:100%;height:60px;margin:5px auto}
+#extra .connection{width:100%;text-align:left;margin:4px 0;overflow-wrap:anywhere}
+#extra .connection small{display:block;margin-top:4px}
+#printReport{display:none}
+@media print{
+ body>main,body>dialog{display:none!important}
+ #printReport{display:block;color:#132b3d;background:white}
+ #printReport *{color:#132b3d!important;background:white!important}
+ #printReport .plot,#printReport .intelCard{break-inside:avoid}
+ #printReport svg path{stroke:#347593}
+}
+
+.sockets{display:grid;grid-template-columns:repeat(auto-fit,minmax(102px,1fr));gap:6px;margin:12px 0}
+.socket{background:#0a1421;border:1px solid #324359;border-radius:8px;padding:10px;overflow-wrap:anywhere}
+.socket:before{content:'';display:block;background:#01060a;border:2px solid currentColor;border-radius:3px;width:30px;height:18px;box-shadow:inset 0 4px #b39354;margin-bottom:7px}
+.socket span,.socket small{display:block;font-size:11px;margin-top:4px}

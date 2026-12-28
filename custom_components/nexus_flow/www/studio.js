@@ -1,8 +1,9 @@
+const modelNames=["Router", "Deco S4 / E4", "Laptop", "Phone", "TV", "Streaming box", "Tablet", "Server", "Camera", "Console", "Printer", "Smart home", "Switch", "Access point", "Desktop", "Speaker", "Generic", "MikroTik hAP ax\u00b3", "Outdoor AP", "Huawei 5G CPE", "PoE switch", "NVR / DVR", "Fibre ONT", "NAS", "UPS", "Solar inverter", "Dome camera", "Video doorbell", "Mini PC", "IoT board", "Server rack", "Wireless bridge"]
 // Setup has its own camera and hit testing. It shares the Overview model renderer.
 const studio={clients:false,observer:null}
 function studioReset(){
     studio.observer?.disconnect()
-    Object.assign(studio,{mode:'Select',placed:{},dirty:false,changed:false,drag:null,turn:-.24,tilt:.73,zoom:1,dx:0,dy:0,points:[],lines:[],undo:[]})
+    Object.assign(studio,{mode:'Select',placed:{},dirty:false,changed:false,drag:null,lastWidth:null,turn:-.24,tilt:.73,zoom:1,dx:0,dy:0,points:[],lines:[],undo:[]})
 }
 studioReset()
 function departStudio(){
@@ -17,13 +18,14 @@ function studioSelect(id,wire=false){
     if(setupList.find(n=>n.id===id)?.role==='client')studio.clients=true
     if(wire&&id==='gateway'){studioHint('Start with the downstream device, then choose its uplink.');return}
     studio.mode=wire?'Connect':'Select'
+    studio.reveal=id
     setupPage(id)
 }
 function studioHint(text){$('studioHint').textContent=text}
 function setTool(mode){
     studio.mode=mode
     document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===mode))
-    studioHint(({Select:'Tap a device or cable to edit. Drag empty space to orbit.',Move:'Drag a device to reposition it. Drag empty space to pan.',Connect:editKey?'Choose the upstream device for the highlighted node.':'Tap a device, then its uplink. Or drag between them.'})[mode])
+    studioHint(({Select:'Tap a device or cable. Swipe up to browse, sideways to rotate models.',Move:'Drag to reorder siblings. Branches stay together to prevent crossings.',Connect:editKey?'Choose the upstream device for the highlighted node.':'Tap a device, then its uplink. Or drag between them.'})[mode])
     drawStudio()
 }
 function mountStudio(){
@@ -35,7 +37,7 @@ function mountStudio(){
     studio.dirty=false
     $('extra').innerHTML=heading('Network setup','3D workspace · '+setupList.filter(n=>n.role!=='client').length+' network devices','<div class=studioTools><button onclick="switchTab(&quot;Settings&quot;)">Settings</button><button class=accent onclick="studioSelect(\'new\')">+ Equipment</button></div>')+
       '<div id=work3><div id=stageBox><div class=studioTools>'+['Select','Move','Connect'].map(m=>'<button data-tool="'+m+'" onclick="setTool(this.dataset.tool)">'+m+'</button>').join('')+
-      '<button id=clientLayer onclick="studioClients()">Clients</button></div><div id=stage><canvas id=world aria-label="Interactive network editor. Use the device list for keyboard editing."></canvas><div id=cam><button aria-label="Zoom out" onclick="magnify(.8)">−</button><button onclick="homeStudio()">Fit</button><button aria-label="Zoom in" onclick="magnify(1.25)">+</button></div></div>'+
+      '<button id=clientLayer onclick="studioClients()">Clients</button></div><div id=stage><canvas id=world aria-label="Interactive network editor. Use the device list for keyboard editing."></canvas><div id=cam><button aria-label="Zoom out" onclick="magnify(.8)">−</button><button onclick="homeStudio()">Reset</button><button aria-label="Zoom in" onclick="magnify(1.25)">+</button></div></div>'+
       '<div id=studioHint role=status></div><div class=studioTools><button id=undoPos onclick="undoPosition()">Undo</button><button onclick="clearPositions()">Auto layout</button><button id=commitPos class=accent onclick="commitPosition()">Save layout</button></div></div>'+
       '<section id=editor></section></div>'
     if(!editKey){
@@ -47,32 +49,55 @@ function mountStudio(){
     canvas.onpointermove=dragStudio
     canvas.onpointerup=endStudio
     canvas.onpointercancel=()=>{studio.drag=null;drawStudio()}
-    canvas.onwheel=e=>{e.preventDefault();magnify(e.deltaY>0?.89:1.12)}
+    canvas.onwheel=e=>{
+        if(e.ctrlKey){e.preventDefault();magnify(e.deltaY>0?.89:1.12);return}
+        const before=studio.dy
+        studio.dy-=e.deltaY;drawStudio()
+        if(before!==studio.dy)e.preventDefault()
+    }
     studio.observer=new ResizeObserver(drawStudio)
     studio.observer.observe(canvas)
     setTool(studio.mode)
 }
 function hookStudioForm(n,d,fresh,gateway){
     const form=$('buildForm'),fields=form.elements
-    if(!fresh&&!d.static){
-        form.querySelector('.fields').insertAdjacentHTML('beforeend','<label>3D model<select name=asset>'+options([['','Automatic'],...['Router','Deco','Computer','Phone','TV','Streaming box','Tablet','Server','Camera','Console','Printer','Smart home','Switch','Access point','Desktop','Speaker','Generic'].map((x,i)=>[String(i),x])],String(d.asset??''))+'</select><small>'+esc([n.kind,n.confidence,n.model_reason].filter(Boolean).join(' · '))+'</small></label>')
+    const automatic=()=>fields.role?.value===n.role&&d.asset==null?n.asset:({switch:12,ap:13,equipment:16,main:1,deco:1,client:16}[fields.role?.value]??n.asset??16)
+    const model=()=>Number(fields.asset.value||automatic())
+    form.querySelector('.fields').insertAdjacentHTML('beforeend','<label>Device type &amp; 3D model<select name=asset>'+options([['','Auto · '+(modelNames[n.asset]||(fresh?'Switch':'Generic'))],...modelNames.map((x,i)=>[String(i),x])],String(d.asset??''))+'</select><small>'+esc([n.confidence,n.model_reason].filter(Boolean).join(' · '))+'</small></label><canvas id=preview width=280 height=160 style="height:100px;width:175px;justify-self:center"></canvas>')
+    function preview(){
+        const g=$('preview').getContext('2d')
+        g.clearRect(0,0,280,160)
+        paintModel([0,0,0],0,false,g,([x,y,z])=>[140+1.6*x+.72*z,107-.4*x+.89*z-y*1.45,z-.45*x+y*.6,1.8],[{}],[model()],-1,-0.42,.6,[])
+        fields.asset.options[0].textContent='Auto · '+(modelNames[automatic()])
     }
-    if(fresh)studioHint('Name the new device, then choose its uplink. Drag in Move mode to place it.')
+    preview()
+    if(fresh){
+        let autoRole=true
+        fields.role.addEventListener('change',()=>{autoRole=false})
+        fields.asset.addEventListener('change',()=>{
+            if(!fields.asset.value||!autoRole)return
+            const type=Number(fields.asset.value)
+            fields.role.value=[12,20].includes(type)?'switch':[1,13,18,19,31].includes(type)?'ap':'equipment'
+            drawStudio()
+        })
+    }
+    form.addEventListener('change',preview)
+    if(fresh)studioHint('Name the new device, then choose its uplink. Move reorders sibling devices.')
     if(!gateway){
         fields.parent.closest('.fields').insertAdjacentHTML('beforebegin','<button type=button id=chooseParent onclick="setTool(\'Connect\');$(\'stageBox\').scrollIntoView({block:\'nearest\'})">Pick uplink on map</button>')
         fields.parent.onchange()
     }
     form.oninput=()=>{studio.changed=true;drawStudio()}
     form.onchange=()=>{studio.changed=true;drawStudio()}
-    if(fresh)studio.changed=true
+    if(fresh){studio.changed=true;studio.reveal='new'}
     drawStudio()
 }
 function studioClients(){
     if(editKey&&setupList.find(n=>n.id===editKey)?.role==='client')return studioHint('Finish editing this client before hiding clients.')
     studio.clients=!studio.clients;homeStudio()
 }
-function magnify(m){studio.zoom=clamp(studio.zoom*m,.3,6);drawStudio()}
-function homeStudio(){Object.assign(studio,{turn:-.24,tilt:.73,zoom:1,dx:0,dy:0});drawStudio()}
+function magnify(m){studio.zoom=clamp(studio.zoom*m,.92,1.6);drawStudio()}
+function homeStudio(){Object.assign(studio,{lastWidth:null,turn:-.24,tilt:.73,zoom:1,dx:0,dy:0});drawStudio()}
 function rememberPosition(){
     studio.undo.push(structuredClone(studio.placed))
     if(studio.undo.length>25)studio.undo.shift()
@@ -98,32 +123,12 @@ function sceneNodes(){
     if(active&&f){
         const role=f.role?.value||active.role
         active.name=f.name.value.trim()||active.name
-        active.asset=f.asset?.value?Number(f.asset.value):({switch:12,ap:13,equipment:0,main:1,deco:1})[role]??active.asset
+        active.asset=f.asset?.value?Number(f.asset.value):role===active.role?active.asset:({switch:12,ap:13,equipment:16,main:1,deco:1})[role]??active.asset
         active.parent=f.parent?.value==='none'?'':f.parent?.value||active.parent
         active.medium=f.link?.value||active.medium
         active.cable={port_out:f.port_out?.value,port_in:f.port_in?.value,cable:f.cable?.value}
     }
     return list
-}
-function layoutStudio(list){
-    const lookup=new Map(list.map(n=>[n.id,n])),levels=new Map(),layout={}
-    for(const n of list){
-        let parent=lookup.get(n.parent),depth=0
-        while(parent&&depth<=list.length){depth++;parent=lookup.get(parent.parent)}
-        const level=n.role==='client'?10000+depth:depth
-        if(!levels.has(level))levels.set(level,[])
-        levels.get(level).push(n)
-    }
-    let z=0
-    const cols=$('world').clientWidth<560?3:5
-    for(const [,group] of [...levels].sort((a,b)=>a[0]-b[0])){
-        for(let i=0;i<group.length;i+=cols){
-            const row=group.slice(i,i+cols)
-            row.forEach((n,j)=>{layout[n.id]=[(j-(row.length-1)/2)*158,z]})
-            z+=178
-        }
-    }
-    return Object.fromEntries(list.map(n=>[n.id,studio.placed[n.id]||layout[n.id]]))
 }
 function drawStudio(){
     const cv=$('world')
@@ -133,60 +138,65 @@ function drawStudio(){
     const g=cv.getContext('2d')
     if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
     g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h)
-    const list=sceneNodes(),positions=layoutStudio(list),icons=list.map(n=>n.asset)
-    const c=cos(s.turn),a=sin(s.turn),b=sin(s.tilt),e=cos(s.tilt)
-    const rotate=([x,z])=>[x*c-z*a,(x*a+z*c)*b]
-    const xy=Object.values(positions).map(rotate),xs=xy.map(p=>p[0]),ys=xy.map(p=>p[1])
-    const minX=Math.min(...xs),minY=Math.min(...ys),maxX=Math.max(...xs),maxY=Math.max(...ys)
-    if(!s.drag?.camera||!s.camera)s.camera={scale:Math.min(1.85,(w-35)/(maxX-minX+112),(h-64)/(maxY-minY+115))*s.zoom,x:(maxX+minX)/2,y:(maxY+minY)/2}
-    const {scale:k,x:ox,y:oy}=s.camera
-    const project=([x,y,z])=>[w/2+s.dx+k*(x*c-z*a-ox),h/2-10+s.dy+k*((x*a+z*c)*b-y*e-oy),(x*a+z*c)*e+y*b,k]
-    s.points=list.map((n,i)=>{const [x,z]=positions[n.id];const [u,v,t]=project([x,0,z]);return {n,i,x,z,u,v,t}})
-    s.lines=[]
-    const points=new Map(s.points.map(p=>[p.n.id,p]))
-    const r=60*Math.ceil((Math.max(w,h)+Math.abs(s.dx)+Math.abs(s.dy))/k/60)
-    const mx=Math.round((ox*c+oy*a/b)/60)*60,mz=Math.round((oy*c/b-ox*a)/60)*60
-    for(let j=-r;j<=r;j+=60*Math.max(1,Math.ceil(r/4200))){
-        paintPath(g,[project([mx+j,-10,mz-r]),project([mx+j,-10,mz+r])],null,'#25466388',.7)
-        paintPath(g,[project([mx-r,-10,mz+j]),project([mx+r,-10,mz+j])],null,'#25466388',.7)
+    const list=sceneNodes(),icons=list.map(n=>n.asset)
+    const plan=wireLayout(list,s.placed,w,h,s.zoom),k=plan.scale
+    s.camera=plan
+    if(plan.compact&&s.lastWidth!==plan.width)s.dx=w-plan.width
+    s.lastWidth=plan.width
+    if(s.reveal){
+        const p=plan.order.find(p=>p.n.id===s.reveal)
+        if(p){s.dy=h/2-p.v;s.dx=w/2-p.u}
+        s.reveal=''
     }
+    s.dx=clamp(s.dx,w-plan.width,0);s.dy=clamp(s.dy,h-plan.height,0)
+    const c=cos(s.turn),a=sin(s.turn),b=sin(s.tilt),e=cos(s.tilt)
+    const grid=34*s.zoom
+    for(let y=s.dy%grid;y<h;y+=grid)paintPath(g,[[0,y],[w,y]],null,'#21405a88',.7)
+    for(let x=s.dx%grid-h;x<w+h;x+=grid)paintPath(g,[[x,0],[x-h*a,h]],null,'#21405a88',.7)
+    s.points=plan.order
     for(const p of s.points){
-        const q=points.get(p.n.parent)
-        if(!q)continue
-        const active=p.n.id===editKey,col=active?'#ffd889':p.n.medium==='Wi-Fi'?'#83b8ff':p.n.inferred?'#ac98ed':aqua
-        const line=[[p.u,p.v],[q.u,q.v]]
-        paintPath(g,line,null,col+'23',active?10:6)
-        g.setLineDash(p.n.medium==='Wi-Fi'?[6,5]:p.n.inferred?[2,5]:[])
-        paintPath(g,line,null,col,active?3:1.8);g.setLineDash([])
-        s.lines.push({p,q})
-        if(active){
-            const cable=p.n.cable||{}
-            const label=[cable.port_out,cable.port_in].filter(Boolean).join(' → ')||p.n.medium||'Uplink'
-            studioLabel(g,label,(p.u+q.u)/2,(p.v+q.v)/2,col,120)
-        }
+        p.u+=s.dx;p.v+=s.dy;p.labelX+=s.dx;p.labelY+=s.dy
+        p.label=[p.labelX,p.labelY,p.labelWidth]
+    }
+    s.lines=plan.lines
+    for(const edge of s.lines){
+        const p=edge.p,n=p.n
+        edge.path=edge.path.map(([x,y])=>[x+s.dx,y+s.dy])
+        const active=n.id===editKey,col=active?'#ffd889':n.health?.grade==='Down'?red:n.inferred?'#ac98ed':n.medium==='Wi-Fi'?'#83b8ff':aqua
+        g.setLineDash(n.inferred?[3,4]:n.medium==='Wi-Fi'?[6,4]:[])
+        paintPath(g,edge.path,null,col,active?3:1.7)
+        g.setLineDash([])
+        for(const end of [edge.path[0],edge.path.at(-1)])paintDot(g,end,2.6,col)
     }
     const target=list.findIndex(n=>n.id===editKey)
-    const sorted=[...s.points].sort((p,q)=>p.t-q.t)
-    for(const p of sorted){
+    for(const p of s.points){
+        if(p.v<-110||p.v>h+110)continue
+        const project=([x,y,z])=>[p.u+k*(x*c-z*a),p.v+k*((x*a+z*c)*b-y*e),(x*a+z*c)*e+y*b,k]
         g.save()
-        paintModel([p.x,0,p.z],p.i,p.n.status==='Offline',g,project,list,icons,target,s.turn,s.tilt,[])
+        paintModel([0,0,0],p.i,p.n.status==='Offline',g,project,list,icons,target,s.turn,s.tilt,[])
         g.restore()
-    }
-    const active=points.get(editKey)
-    for(const p of sorted){
-        const width=Math.min(w-8,Math.max(70,Math.min(152,k*145)))
-        const y=p.v+Math.max(22,k*32+10)
-        p.label=studioLabel(g,p.n.name,clamp(p.u,width/2+3,w-width/2-3),y,p===active?'#ffdb89':p.n.status==='Offline'?red:'#bbd9ee',width)
+        const color=p.i===target?'#ffdb89':p.n.status==='Offline'?red:'#bbd9ee'
+        if(plan.compact){
+            const left=p.labelX-p.labelWidth/2
+            g.textAlign='left';g.textBaseline='middle';g.fillStyle=color;g.font='600 13px system-ui'
+            g.fillText(p.n.name,left,p.labelY,p.labelWidth)
+            const cable=p.n.cable||{}
+            g.font='11px system-ui';g.fillStyle='#91abc2'
+            g.fillText([p.n.kind||equipmentNames[p.n.role],cable.port_out,cable.port_in,p.n.inferred?'Inferred':p.n.medium].filter(Boolean).join(' · '),left,p.labelY+19,p.labelWidth)
+        }else p.label=studioLabel(g,p.n.name,p.labelX,p.labelY,color,p.labelWidth)
     }
     if(s.mode==='Connect'&&s.drag?.node&&s.drag.cursor){
         const p=s.drag.node
         g.setLineDash([5,4]);paintPath(g,[[p.u,p.v],s.drag.cursor],null,'#ffdc88',3);g.setLineDash([])
     }
+    if(plan.height>h){
+        const len=Math.max(14,h*h/plan.height)
+        g.fillStyle='#67d9c8';g.fillRect(w-4,-s.dy*(h-len)/(plan.height-h),3,len)
+    }
     $('clientLayer').classList.toggle('active',s.clients)
     $('undoPos').disabled=!s.undo.length
     $('commitPos').hidden=!!editKey
     $('commitPos').disabled=!s.dirty
-    $('studioHint').title=active?.n.name||''
 }
 function studioLabel(g,text,x,y,color,width){
     g.font='600 12px system-ui';g.textAlign='center';g.textBaseline='middle'
@@ -199,7 +209,7 @@ function studioLabel(g,text,x,y,color,width){
     return [x,y,w]
 }
 function underPointer(x,y){
-    return studio.points.filter(p=>Math.hypot(x-p.u,y-p.v+12*studio.camera.scale)<Math.max(20,33*studio.camera.scale)||Math.abs(x-p.label[0])<p.label[2]/2&&Math.abs(y-p.label[1])<14).sort((p,q)=>Math.hypot(p.u-x,p.v-y)-Math.hypot(q.u-x,q.v-y))[0]
+    return studio.points.filter(p=>Math.hypot(x-p.u,y-p.v+12*studio.camera.scale)<Math.max(20,33*studio.camera.scale)||Math.abs(x-p.label[0])<p.label[2]/2&&Math.abs(y-p.label[1])<(studio.camera.compact?26:14)).sort((p,q)=>Math.hypot(p.u-x,p.v-y)-Math.hypot(q.u-x,q.v-y))[0]
 }
 function beginStudio(ev){
     if(studio.drag)return
@@ -214,12 +224,23 @@ function dragStudio(ev){
     if(!t.moved&&Math.hypot(x,y)<5)return
     t.moved=true
     if(s.mode==='Move'&&t.node){
-        if(!t.saved){rememberPosition();t.saved=true}
-        const c=cos(s.turn),a=sin(s.turn),v=y/sin(s.tilt)
-        s.placed[t.node.n.id]=[t.node.x+(x*c+v*a)/s.camera.scale,t.node.z+(v*c-x*a)/s.camera.scale].map(n=>clamp(Math.round(n/5)*5,-20000,20000))
-    }else if(s.mode==='Move'){s.dx=t.dx+x;s.dy=t.dy+y}
-    else if(s.mode==='Connect'&&t.node)t.cursor=[ev.offsetX,ev.offsetY]
-    else{s.turn=t.turn+x*.008;s.tilt=clamp(t.tilt+y*.007,.26,1.39)}
+
+        const p=s.points.find(p=>p.n.id===t.node.n.id)
+        const siblings=s.points.filter(q=>q.parent===p.parent)
+        const axis=s.camera.compact?'v':'u',at=axis==='v'?ev.offsetY:ev.offsetX
+        const nearest=siblings.reduce((a,b)=>Math.abs(a[axis]-at)<Math.abs(b[axis]-at)?a:b)
+        if(nearest!==p){
+            if(!t.saved){rememberPosition();t.saved=true}
+            const to=siblings.indexOf(nearest)
+            siblings.splice(siblings.indexOf(p),1);siblings.splice(to,0,p)
+            siblings.forEach((q,i)=>s.placed[q.n.id]=[i,0])
+        }
+    }else if(s.mode==='Connect'&&t.node)t.cursor=[ev.offsetX,ev.offsetY]
+    else{
+        s.dy=t.dy+y
+        if(s.camera.width>ev.currentTarget.clientWidth)s.dx=t.dx+x
+        else s.turn=t.turn+x*.008
+    }
     drawStudio()
 }
 function endStudio(ev){
@@ -237,9 +258,13 @@ function endStudio(ev){
         }
     }else if(!t.moved){
         if(p)studioSelect(p.n.id)
-        else for(const {p,q} of s.lines){
-            const u=q.u-p.u,v=q.v-p.v,j=clamp(((x-p.u)*u+(y-p.v)*v)/(u*u+v*v||1),0,1)
-            if(Math.hypot(x-p.u-u*j,y-p.v-v*j)<11){studioSelect(p.n.id);break}
+        else{
+            let best=10,hit
+            for(const edge of s.lines){
+                const distance=wireDistance(x,y,edge.path)
+                if(distance<best){hit=edge.p;best=distance}
+            }
+            if(hit)studioSelect(hit.n.id)
         }
     }
     drawStudio()

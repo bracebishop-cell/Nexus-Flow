@@ -1,5 +1,5 @@
 // Network editor. Never send a draft or an unconfirmed ping target to the backend.
-const equipmentNames={switch:'Switch',ap:'Access point',equipment:'Other equipment',ignore:'Hide device',main:'Main Deco',deco:'Satellite Deco',router:'Gateway',client:'Client'}
+const equipmentNames={switch:'Switch / PoE',ap:'Access point / bridge',equipment:'Other equipment / appliance',ignore:'Hide device',main:'Main Deco',deco:'Satellite Deco',router:'Gateway',client:'Client'}
 let editKey='',setupRev=0,setupList=[],draftCfg,filterSetup=''
 function setupPage(key=''){
     editKey=key
@@ -18,7 +18,8 @@ function setupPage(key=''){
     const selector=(k,label,items,v)=>'<label>'+label+'<select name="'+k+'">'+options(items,v??d[k])+'</select></label>'
     $('editor').innerHTML='<div class=between><h2>'+esc(fresh?'New equipment':n.name||key)+'</h2><button onclick="setupPage()">Cancel</button></div><form id=buildForm onsubmit="storeBuild(event)"><div class=fields>'+
       field('name','Display name',n.name||'Office switch','text','maxlength=90 '+(manual?'required':''))+
-      (gateway?'':selector('role','Device type',manual?allowed:[['','Automatic'],...allowed],d.role||(manual?'switch':'')))+
+      (gateway?'':selector('role','Network role',manual?allowed:[['','Automatic'],...allowed],d.role||(manual?'switch':'')))+
+      (n.role==='client'?selector('trust','Device approval',[['unknown','Unreviewed'],['trusted','Trusted'],['guest','Guest']],d.trust||'unknown'):'')+
       '</div>'+(n.id?monitorSnapshot(n):'')+'<details id=addresses '+(fresh?'open':'')+'><summary>Address and management</summary><div class=fields>'+
       field('ip','Fixed IPv4 override',n.ip||'Optional')+field('mac','MAC override',n.mac||'Optional')+
       field('url','Management URL',n.url||'https://…','url')+sensor('tracker','Presence entity')+'</div></details>'+
@@ -36,6 +37,7 @@ function setupPage(key=''){
         }
         parent.onchange()
     }
+    populateForm(n,d,fresh)
     const f=$('buildForm').elements
     const pingLabel=()=>$('pingText').textContent='Ping '+(f.ip.value.trim()||n.ip||'a fixed private IP')+' every minute'
     f.ip.oninput=pingLabel
@@ -70,10 +72,16 @@ async function storeBuild(event,remove=false){
     }else{
         if(editKey==='new')d.static=true
         for(const [field,value] of fields){
+            if(field==='snmp')continue
+            const input=form.elements.namedItem(field)
+            if(input?.dataset?.detected===value&&!(field==='ip'&&fields.has('ping')))continue
             if(value.trim())d[field]=['speed','asset'].includes(field)?Number(value):value.trim()
             else delete d[field]
         }
+        if(form.querySelector('[name=snmp]'))d.snmp=fields.getAll('snmp')
+        if(d.snmp?.length>12)return $('buildMsg').textContent='Select up to 12 SNMP readings.'
         for(const k of ['critical','ping'])d[k]=fields.has(k)
+        if(d.port_out&&!d.parent&&nexusParent(key))d.parent=nexusParent(key)
         if(d.link==='Wi-Fi'&&(d.port_in||d.port_out||d.cable))return $('buildMsg').textContent='Clear physical ports and cable details for Wi-Fi.'
         c.devices[key]=d
     }
@@ -124,4 +132,51 @@ function monitorSnapshot(n){
 function readerSummary(){
     const r=db.metrics.direct||{}
     return '<details class=linkHealth><summary>Automatic data · RouterOS '+esc([r.status||'Disabled',r.status==='Connected'?r.transport:''].filter(Boolean).join(' · '))+'</summary><small>Home Assistant entities are read automatically. '+esc(r.tables?.length?'Router tables available · '+r.tables.join(', '):'For extra data, open Settings → Devices & services → Nexus Flow → Configure → Read RouterOS directly. Choose API-SSL or standard API on a trusted LAN.')+'</small></details>'
+}
+
+function nexusParent(key){return setupList.find(x=>x.id===key)?.parent}
+function populateForm(n,d,fresh){
+    const f=$('buildForm').elements, parent=db.nodes.find(x=>x.id===n.parent)
+    if(n.id){
+        const sensor=name=>cat.some(r=>r[0]===name)?name:''
+        const port=db.metrics.ports?.[n.dedicated]||{}
+        const wan=k=>n.role==='router'?sensor(db.cfg.map?.[k]||db.metrics.sources.automatic?.[k]):''
+        const defaults={name:n.name,mac:n.mac,ip:n.ip,url:n.url,tracker:[n.entity,n.also,n.id].find(id=>sensor(id)&&/^(device_tracker|binary_sensor)\./.test(id)),
+            latency_sensor:sensor(n.probe?.latency_source),loss_sensor:sensor(n.probe?.loss_source),
+            down_sensor:sensor(n.hive?.down?.source)||sensor(port.tx_entity)||wan("download"),up_sensor:sensor(n.hive?.up?.source)||sensor(port.rx_entity)||wan("upload"),
+            speed:n.backhaul?.[1]==='Mbps'&&Number.isInteger(n.backhaul[0])?n.backhaul[0]:null}
+        for(const [key,value] of Object.entries(defaults)){
+            if(!value||d[key]||!f[key]||key==='url'&&!/^https?:\/\//i.test(value))continue
+            const input=f[key]
+            input.value=value
+            input.dataset.detected=input.value
+            input.parentElement.insertAdjacentHTML('beforeend','<small class=automatic>Detected · follows updates</small>')
+            input.addEventListener('input',()=>{input.nextElementSibling.hidden=input.value!==input.dataset.detected})
+        }
+        for(const [key,label] of Object.entries({role:equipmentNames[n.role],parent:parent?.name,link:n.medium,health_port:n.health?.port})){
+            if(f[key]?.options[0]?.value===''&&label)f[key].options[0].textContent='Auto · '+label
+        }
+        if(f.port_out&&n.observed_port&&!d.port_out){
+            const btn=document.createElement('button')
+            btn.type='button';btn.textContent='Confirm direct cable to '+db.nodes[0].name+' · '+n.observed_port
+            btn.onclick=()=>{
+                f.parent.value='gateway';f.parent.onchange()
+                f.link.value='Ethernet';f.port_out.value=n.observed_port
+                f.port_out.dispatchEvent(new Event('input',{bubbles:true}))
+            }
+            $('occupied').after(btn)
+        }
+    }
+    if(n.role==='router'){
+        for(const k of ['down_sensor','up_sensor']){
+            f[k].readOnly=true
+            f[k].disabled=true
+            f[k].placeholder='Set WAN sensors in Settings'
+        }
+    }
+    const optionsList=cat.filter(r=>r[2]==='snmp').map(r=>[r[0],r[1]])
+    if(optionsList.length||d.snmp?.length){
+        const set=new Map([...(d.snmp||[]).map(x=>[x,x]),...optionsList])
+        $('overrides').insertAdjacentHTML('beforeend','<details><summary>SNMP readings</summary>'+[...set].map(([id,name])=>'<label class=checkLine><input type=checkbox name=snmp value="'+esc(id)+'" '+(d.snmp?.includes(id)?'checked':'')+'>'+esc(name)+'</label>').join('')+'</details>')
+    }
 }

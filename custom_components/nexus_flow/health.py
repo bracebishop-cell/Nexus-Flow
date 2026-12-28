@@ -60,6 +60,7 @@ def interfaces(records, tables):
 
                 if pair := metric(r, True):
                     ports[name].setdefault(m[1][-2:] + "_rate", pair)
+                    ports[name].setdefault(m[1][-2:] + "_entity", r["id"])
             else:
                 try:
                     ports[name].setdefault(m[1].replace("_", "-"), int(r["state"]))

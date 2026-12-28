@@ -38,6 +38,7 @@ function warn(s) {
 }
 
 const navIcons={
+    Router:"M3 12h18v8H3zM6 12V5m12 7V5M6 16h1m3 0h1",
     Links:'M2 12h5l3-8 4 16 3-8h5',
     Map:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
     Devices:'M12 17H3V4h16v5 M6 21h6 M9 17v4 M15 11h7v10h-7z',
@@ -117,10 +118,10 @@ function showCard(resetForm = false) {
     let n = db.nodes.find(v=>v.id===openId) || nodes[chosen];
     if (!n) return
     const ports=$('portDetails')
-    ports.hidden=n.role!=='router'
+    ports.hidden=!['router','switch'].includes(n.role)
     if(!ports.hidden){
         const expanded=$('routerSensors')?.open
-        ports.innerHTML=portDetails()
+        ports.innerHTML=n.role==='router'?portDetails():'<summary>Switch connections</summary><div class=sockets>'+db.nodes.filter(x=>x.parent===n.id).map(x=>'<div class=socket><b>'+esc(x.cable?.port_out||'Unassigned port')+'</b><small>'+esc(x.name)+'</small><span>'+esc(x.cable?.cable)+'</span></div>').join('')+'</div><small>Only mapped downstream devices are shown.</small>'
         if(expanded&&$('routerSensors'))$('routerSensors').open=true
     }
     $('drawer').lastElementChild.firstElementChild.textContent=n.role==='isp'?'ISP settings':'Edit in setup'
@@ -129,7 +130,7 @@ function showCard(resetForm = false) {
     $('name').textContent = n.name;
     $('subtitle').textContent = n.huawei?'Huawei 5G · Access point':n.entity || n.evidence || n.kind || ''
     let rows = {
-        'Status': n.status,
+        'Status': n.status,'Approval':n.role==='client'?n.trust:null,
         'Source': n.provider,
         'Status source': n.evidence,
         'Model': n.model,
@@ -182,7 +183,9 @@ function showCard(resetForm = false) {
     if (n.role === 'router') keys.slice(6).forEach((k, i) => rows[titles[i + 6]] = fmt(db.metrics[k]))
     if(n.role==='isp') rows={Internet:n.status,'WAN IP':n.ip||'Unavailable','Address source':n.evidence,'Active interface':db.metrics.sources.wan||'Unknown'}
     const h=n.direct||{},p=n.profile||{}
-    $('linkHealth').innerHTML=linkSummary(n.role==='isp'?db.nodes[0]:n)
+    const expanded=$('linkHealth').querySelector('details')?.open
+    $('linkHealth').innerHTML=linkSummary(n.role==='isp'?db.nodes[0]:n)+evidenceView(n)
+    if(expanded&&!resetForm&&$('linkHealth').querySelector('details'))$('linkHealth').querySelector('details').open=true
     $('profileDetails').innerHTML=profileDetails(n)
     Object.assign(rows,{
        'Wi-Fi channel':n.radio?.[0],'Channel use (%)':n.radio?.[1],'Radio signal (dBm)':n.radio?.[2],
@@ -386,10 +389,14 @@ function profileDetails(n){
 }
 function portDetails(){
     const ports=Object.entries(db.metrics.ports||{})
+    const sockets='<div class=sockets>'+ports.map(([key,v])=>{
+        const attached=db.nodes.filter(n=>n.health?.port===key||n.observed_port===key)
+        return '<div class="socket '+(v.issues.length?'Warning':v.up?'OK':'Unknown')+'"><b>'+esc(key)+'</b><span>'+esc(v.up===false?'Down':v.up?'Up':'Unknown')+'</span><small>'+esc(attached.map(n=>n.name).join(', ')||'No mapped device')+'</small></div>'
+    }).join('')+'</div>'
     const sensors=cat.filter(x=>x[2]?.includes('mikrotik')&&x[0].startsWith('sensor.'))
     const raw=sensors.length?'<details id=routerSensors><summary>All MikroTik sensors</summary>'+sensors.map(r=>'<div class=sensor><span>'+esc(r[1])+'<small>'+esc(r[0])+'</small></span><strong>'+esc(r.slice(3).join(' '))+'</strong></div>').join('')+'</details>':''
     const warn=ports.filter(([k,v])=>v.issues.length).length
-    return '<summary>Router ports'+(warn?' · '+warn+' flagged':'')+'</summary><small>Recent changes stay flagged for five minutes. Unused ports may be down.</small>'+(ports.map(([k,v])=>'<div class=sensor><span><strong>'+esc(k)+'</strong><small>'+esc(v.issues.join(' · ')||(v.up?'Up':'Monitoring'))+'</small></span><span>Errors ↓ '+esc(v['rx-error']??'—')+' ↑ '+esc(v['tx-error']??'—')+'<br>Drops ↓ '+esc(v['rx-drop']??'—')+' ↑ '+esc(v['tx-drop']??'—')+'</span></div>').join('')||'<p>Enable MikroTik Extended port trackers and error counters or configure the optional RouterOS connection.</p>')+raw
+    return '<summary>Router ports'+(warn?' · '+warn+' flagged':'')+'</summary><small>Recent changes stay flagged for five minutes. Unused ports may be down.</small>'+sockets+(ports.map(([k,v])=>'<div class=sensor><span><strong>'+esc(k)+'</strong><small>'+esc(v.issues.join(' · ')||(v.up?'Up':'Monitoring'))+'</small></span><span>Errors ↓ '+esc(v['rx-error']??'—')+' ↑ '+esc(v['tx-error']??'—')+'<br>Drops ↓ '+esc(v['rx-drop']??'—')+' ↑ '+esc(v['tx-drop']??'—')+'</span></div>').join('')||'<p>Enable MikroTik Extended port trackers and error counters or configure the optional RouterOS connection.</p>')+raw
 }
 function drawMedium(ctx,n,X,Y,k){
     if(!['Wi-Fi','Ethernet'].includes(n.medium))return
@@ -457,7 +464,7 @@ function classicCharts(){
 }
 function timeline(){
     const events=db.events.filter(e=>eventFilter==='All'||e[2].startsWith(eventFilter))
-    let day='',html=heading('Events',events.length+' matching changes','<select aria-label="Event type" onchange="eventFilter=this.value;other()">'+options(['All','Link','Online','Offline','Moved','New device','Unknown'].map(x=>[x,x]),eventFilter)+'</select>')
+    let day='',html=heading('Events',events.length+' matching changes','<select aria-label="Event type" onchange="eventFilter=this.value;other()">'+options(['All','Link','Online','Offline','Moved','New device','Configuration','Unknown'].map(x=>[x,x]),eventFilter)+'</select>')
     for(const [time,name,reason] of events){
         const date=new Date(time*1000),d=date.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})
         if(d!==day) html+='<h3>'+esc(day=d)+'</h3>'
@@ -824,6 +831,52 @@ function paintModel(o,i,offline,ctx,proj,nodes,asset,chosen,yaw,pitch,hits){
         for (let j = 3; j < 12; j += 2) path(circle(43.5, j), null, '#526474', .55)
         if (cos(yaw) > 0) dot(proj([o[0], o[1] + 7, o[2] + 14]), 1.6, '#16e389')
     } else {
+        const led=offline?'#944858':'#52f5c7',glow=[led,led,led]
+        if(a===17){ // hAP ax3
+            solid(0,0,0,56,11,35,dark,'#556780')
+            for(const x of [-25,25]){solid(x,5,-14,5,11,5,metal);solid(x,14,-14,4,34,4,dark,'#556887')}
+            for(let x=-19;x<=19;x+=9){solid(x,2,18,7,5,1,dark,'#8596ac');solid(x,8,18,2,1,1,glow)}
+            for(let x=-18;x<19;x+=4)solid(x,11,0,1,1,21,metal)
+        }
+        if(a===18||a===19){ // pole AP or 5G CPE
+            if(a===18){solid(0,0,-8,4,51,4,metal);solid(0,13,-3,8,22,7,dark)}
+            const y=a===18?8:0
+            solid(0,y,0,25,39,16,white,'#9eb9cc')
+            solid(0,y+5,9,4,14,1,dark)
+            for(const v of [7,11,15])solid(0,y+v,10,2,2,1,glow)
+            solid(0,y+37,0,26,1,17,metal)
+        }
+        if(a===20||a===21||a===22){ // PoE, NVR, fibre terminal
+            const shell=a===22?white:dark,w=a===22?40:62
+            solid(0,0,0,w,13,32,shell,'#637993')
+            if(a===20)for(let x=-26;x<=26;x+=7){
+                solid(x,3,17,5,6,1,dark,'#f9bd60');solid(x,10,17,2,1,1,glow)
+            }
+            if(a===21)for(const y of [3,8]){solid(-5,y,17,43,3,1,metal);solid(22,y,17,3,2,1,glow)}
+            if(a===22){solid(0,13,5,31,1,5,metal);for(let x=-12;x<=12;x+=6)solid(x,14,5,2,1,2,glow);solid(0,3,17,11,5,3,['#3493df','#2268bb','#14519c'])}
+        }
+        if(a===23||a===24||a===25){ // NAS, UPS, inverter
+            const shell=a===25?white:dark
+            solid(0,0,0,33,42,28,shell,'#7089a2')
+            if(a===23)for(let x=-11;x<=11;x+=7){solid(x,4,15,6,32,2,dark,'#869bae');solid(x,30,16,2,3,1,glow)}
+            else{solid(0,22,15,23,12,2,dark);solid(0,25,16,14,6,2,['#51c5fb','#1684c8','#1a668f'])
+                for(let x=-12;x<=12;x+=4)solid(x,4,15,2,11,1,metal)}
+        }
+        if(a===26||a===27){ // dome camera and doorbell
+            if(a===26){solid(0,0,0,32,16,30,white);solid(0,16,0,41,5,35,white);solid(0,2,11,21,14,14,dark)}
+            else{solid(0,0,0,18,44,9,dark);solid(0,4,5,13,13,2,metal);solid(0,6,7,9,9,1,glow)}
+            const y=a===26?5:29,z=a===26?19:6
+            solid(0,y,z,10,10,2,metal);solid(0,y+1,z+2,8,8,2,['#12355e','#2872b8','#133665'])
+        }
+        if(a===28||a===29){ // mini PC and IoT board
+            solid(0,0,0,36,5,30,a===28?metal:['#217a60','#114535','#103127'])
+            if(a===28){solid(0,5,0,36,6,30,dark);solid(9,6,16,7,2,1,glow)}
+            else{solid(2,5,0,15,3,15,metal);solid(-13,5,5,8,7,15,metal);for(let x=-12;x<15;x+=4)solid(x,5,-12,2,4,2,['#f6bf73','#92652c','#bd953e'])}
+        }
+        if(a===30||a===31){ // rack or wireless bridge
+            if(a===30){solid(0,0,0,41,47,30,dark);for(let y=3;y<43;y+=7){solid(0,y,15,38,5,2,metal);solid(11,y+2,17,7,1,1,glow)}}
+            else{solid(0,0,0,30,3,23,metal);solid(0,3,0,4,25,4,metal);solid(0,15,0,38,29,5,white);solid(0,25,8,4,4,14,dark)}
+        }
         if (a===12){
             solid(0,0,0,67,12,34,dark,'#87a6bf')
             for(let x=-25;x<=25;x+=7){
@@ -974,7 +1027,7 @@ function frame(now) {
         if (u < 0) return
         let Q=tracks[i],at=travelAlong(Q),
             rates = nodes[i].flow?.rates || [],
-            hot = rates.some(v => v && v[0] > 10)
+            strength = Math.log2(1+Math.max(0,...rates.map(v=>v?.[0]||0)))
         edges.push({i,Q})
         let focus = route.includes(i),
             col = off(i)||off(u)||nodes[i].health?.grade==='Down' ? red : nodes[i].health?.grade==='Warning' ? '#ffad68' : focus ? '#ffe59a' : nodes[i].inferred ? '#baabff' : nodes[i].medium==='Wi-Fi'?'#87bcff':nodes[i].medium==='Fibre'?'#ffca78':nodes[i].medium==='Ethernet'?aqua:'#8ba2b8'
@@ -988,7 +1041,7 @@ function frame(now) {
         else if (nodes[i].inferred) ctx.setLineDash([4, 5]);
         else if (nodes[i].medium==='Wi-Fi') ctx.setLineDash([8, 5]);
         else if (!['Ethernet','Fibre'].includes(nodes[i].medium)) ctx.setLineDash([2, 5]);
-        path(Q, null, col, focus ? 3 : heat&&load!=null ? 1.5+Math.min(5,load/20) : hot ? 2.4 : 1.8);
+        path(Q, null, col, focus ? 3 : heat&&load!=null ? 1.5+Math.min(5,load/20) : 1.6+Math.min(3.6,strength*.48));
         ctx.setLineDash([])
         if ((nodes[i].role==='client' && nodes[i].status !== 'Online') || off(i) || off(u)) return
         for (let j = 0; j < 2; j++) {
@@ -996,7 +1049,7 @@ function frame(now) {
             if (!(rate > 0)) continue;
             let count = Math.min(6, 1 + Math.floor(Math.log2(1 + rate)));
             for (let z = 0; z < count; z++) {
-                let t = (time / (rate > 10 ? 1.5 : 3.2 + j) + z / count + i * .19) % 1,
+                let t = (time / (Math.max(1,3.9-Math.log2(1+rate)*.48)+j*.2) + z / count + i * .19) % 1,
                     p = at(j ? 1 - t : t,j ? -2.4 : 2.4),
                     c = j ? blue : aqua;
                 dot(p, 5, c + '44');
@@ -1016,7 +1069,7 @@ function frame(now) {
             X,
             Y,
             k
-        } = h, limit = Math.max(6,Math.min(19,Math.floor((colSpace-19)/(W<610?5.9:8)))), shortName = labels[i].length > limit ? labels[i].slice(0, limit - 4) + '…'+labels[i].slice(-3) : labels[i], w = Math.min(Math.max(48,colSpace*scale-3),ctx.measureText(shortName).width + (W < 610 ? 20 : 30)), x = clamp(X, w / 2 + 2, W - w / 2 - 2), base = Y + Math.max(12, k * 12) + 17, y = base
+        } = h, limit = Math.max(6,Math.min(scale>1.3?34:19,Math.floor((colSpace*Math.max(1,scale)-19)/(W<610?5.9:8)))), shortName = labels[i].length > limit ? labels[i].slice(0, limit - 4) + '…'+labels[i].slice(-3) : labels[i], w = Math.min(Math.max(48,colSpace*scale-3),ctx.measureText(shortName).width + (W < 610 ? 20 : 30)), x = clamp(X, w / 2 + 2, W - w / 2 - 2), base = Y + Math.max(12, k * 12) + 17, y = base
         if (X < 0 || X > W || Y < -10 || Y > H) continue
         let best = 1e6
         if((yaw===0 && pitch===.79) && rowSpace*scale<32 && i!==chosen && nodes[i].role==='client') continue

@@ -213,6 +213,7 @@ def fuse(nodes, records, hosts, devices, now, online, metric):
         n["hive"] = evidence
         if n["role"] in EQUIPMENT:
             n["asset"], n["kind"] = EQUIPMENT[n["role"]]
+            n["asset"] = opt.get("asset", n["asset"])
         n["cable"] = {
             k: opt[k] for k in ("port_in", "port_out", "cable", "speed") if opt.get(k)
         }

@@ -14,14 +14,14 @@ Home Assistant Ping average round-trip time and loss sensors are matched by exac
 
 The editor starts with equipment visible. Turn on **Clients** for endpoints or find a device by name, IP or MAC in the list.
 
-- **Select** a model, its label or a cable to edit. Drag empty space to orbit. Use the zoom buttons or wheel to move closer. **Fit** recentres the scene.
+- **Select** a model, its label or a cable to edit. Swipe up or down to browse. A horizontal drag rotates the models or pans a zoomed canvas. Use the zoom buttons or Ctrl + wheel. **Reset** returns to the start.
 - **Connect** starts at the downstream device. Tap it and then tap its upstream equipment, or drag from the first device to the second. When editing a device, use **Pick uplink on map**. Check the highlighted path, choose the medium, enter the port on each end and select **Save network**. Choose Unassigned in the uplink field to disconnect.
-- **Move** lets you drag models across the floor and pan by dragging empty space. **Undo** steps back through position changes. **Auto layout** clears manual positions. Select **Save layout** to share positions across Home Assistant. While a device is open, **Save network** also saves layout edits. Cancel discards edits to that device.
+- **Move** reorders devices with the same parent. Drag to another sibling to move the whole branch. Older saved positions determine order. Connections share endpoints at devices. Separate tracks keep them clear of unrelated branches. **Undo** steps back through position changes. **Auto layout** clears manual positions. Select **Save layout** to share positions across Home Assistant. While a device is open, **Save network** also saves layout edits. Cancel discards edits to that device.
 - **Overview** uses the saved connections and arranges its own paths to fit the display. Moving a model in Setup alone never changes physical or logical connectivity.
 
 ## Identify a client
 
-In Setup select a client and check **3D model**. The preview updates as you select a manual model. Save the device to apply the override. Select Automatic to resume detection. In Overview, open **Device information** for the model evidence.
+In Setup select a client and check **Device type & 3D model**. The preview updates as you select a manual model. Save the device to apply the override. Select Automatic to resume detection. In Overview, open **Device information** for the model evidence.
 
 Specific model names, reported types, icons, hostnames, device names and current service announcements guide identification. A previously identified MAC can retain its last match. The offline MAC vendor database provides lower-confidence hints for selected manufacturers. Broad vendors such as Apple and Samsung alone leave the model unclassified. Locally administered MACs skip vendor prefix lookup. A vendor hint can be wrong, especially with replacement adapters and virtual machines. Device type and network role are separate. Assign a network role before using a client as an uplink.
 
@@ -50,3 +50,19 @@ The gateway's WAN latency and loss describe the internet path. Local paths requi
 - Enter a private IPv4 address you control, reserve it for this device and enable ping. The receiver uses that fixed address until you change or disable it. The integration sends three ICMP echo requests approximately every minute from Home Assistant. Allow up to two minutes after saving for the first reading. Checks start disabled and support 48 selected addresses with four concurrent tests. The address guard accepts RFC 1918 addresses except those ending in .0 or .255. No subnet sweeps are performed.
 
 The newest usable result wins per metric. Native ping results expire after 150 seconds. Loss is measured over the latest three requests, so one missed reply is 33.3%. No replies means no measured latency. A sleeping client or firewall may suppress replies. A socket permission error produces an unavailable measurement. Use mapped sensors if your Home Assistant host cannot send ICMP. A ping measures the whole path, including intermediate switches and wireless hops. Use interface counters and radio readings to narrow down the cause.
+
+## Detected values
+
+Fields marked **Detected** follow live sources until edited. Clear a saved override to return to automatic detection on the next refresh. A detected IP becomes fixed when you enable Ping. A learned bridge port may lead to a switch serving multiple clients. Confirm a direct connection only when you know the cable. Choose a dedicated port for aggregate measurements only when it serves that branch. New equipment gets a suggested network role from the selected model. Choose the role manually to override it.
+
+## Monitor a path
+
+Open a device and expand **Link quality**. The score is a heuristic based on available delay, loss, signal, load and warnings. It can be unavailable. A low score or shared failure is a troubleshooting lead. A ping measures the entire route from Home Assistant and cannot isolate one cable. Short outages between minute samples can be missed. Changing the parent or monitored interface starts a new series.
+
+- **Analytics → Health** ranks equipment to check first. Three observed port transitions within 30 minutes flag a possible flap. Signal, latency and loss changes compare the first and last three of up to ten recent readings. A loaded connection can increase delay.
+- **Analytics → Internet** shows coverage and outages. Print or save a PDF in a browser supporting print. WAN address history retains up to 30 changes. Hourly medians use up to 180 minute samples per hour of day over 30 days. The anomaly check starts after 30 readings in that hour.
+- **Analytics → Inventory** lists firmware when reported. Mark clients Trusted or Guest in Setup. Approval records your review and has no effect on network access. Events records changed sections and device field names.
+- **Setup → Settings → Advanced sources → Internet checks** accepts up to eight existing reachability binary sensors. A DNS hostname enables one resolver check each minute. Caching can affect timing. Selecting a Speedtest.net sensor requests a refresh once a day at the chosen local hour. Home Assistant must be running then. This can use significant bandwidth. The source integration can have its own schedule.
+- **Setup → device → Manual sensor overrides** can attach up to 12 existing Home Assistant SNMP sensor readings. Configure SNMP in Home Assistant first.
+
+Under **Settings → Devices & services → Nexus Flow**, find network health, online, active and unreviewed clients, WAN throughput, latency, loss, utilisation, sampled uptime, DNS timing, weakest measured link and per-equipment quality sensors. Binary sensors cover outage, degraded network, newly observed clients, camera trouble and DNS failure. For example, trigger an automation when a monitored AP quality score stays below 60 for five minutes. Check for unavailable readings separately.

@@ -21,9 +21,13 @@
 
 *Skyline view with simulated devices and readings. The dashboard runs locally inside Home Assistant.*
 
+## [New in 1.0.0](releases/1.0.0.md)
+
+Route cables on separate tracks in Setup, preview 32 models and review detected fields before saving. Use **Analytics → Health** to investigate a problem, **Internet** to print a provider report and **Inventory** to review new clients. The integration exposes monitoring entities for Home Assistant automations.
+
 ## [Build your network](docs/network-setup.md)
 
-Open **Setup** to build the network in 3D. Drag a connection from a device to its uplink, reposition equipment or enable the client layer. Review suggested models and override them when needed. Record cable endpoints, capacity and addresses. Tap any device on Overview to inspect it in isolation, compare source reports and review its local path measurements. Per-device ICMP checks are optional and off by default.
+Open **Setup** to build the network in 3D. Drag a connection from a device to its uplink, reorder branches or enable the client layer. Review suggested models and override them when needed. Record cable endpoints, capacity and addresses. Tap any device on Overview to inspect it in isolation, compare source reports and review its local path measurements. Per-device ICMP checks are optional and off by default.
 
 ## [Network intelligence](docs/analytics.md)
 

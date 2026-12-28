@@ -1,15 +1,11 @@
 """Nexus Flow admin dashboard."""
 
 import asyncio
-from . import insights, flows, probes
-import aiooui
-from homeassistant.util import dt as dt_util
-from . import router, discovery, profiles, huawei
-from .health import Health
 from datetime import timedelta
 from pathlib import Path
 from time import time
 
+import aiooui
 import voluptuous as vol
 from homeassistant.components import (
     frontend,
@@ -19,14 +15,19 @@ from homeassistant.components import (
 )
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
+from . import discovery, flows, huawei, insights, operations, probes, profiles, router
+from .health import Health
+from .network import build, metric, url_ok
 from .sources import live_clients, wan_address
 from .traffic import LinkHistory
-from .network import build, url_ok, metric
 
 DOMAIN = "nexus_flow"
 BASE = "/nexus_flow_static"
@@ -49,7 +50,10 @@ DEVICE = vol.Schema(
             ["", "main", "deco", "client", "ignore", "switch", "ap", "equipment"]
         ),
         vol.Optional("parent"): str,
-        vol.Optional("asset"): vol.All(int, vol.Range(min=0, max=16)),
+        vol.Optional("asset"): vol.All(
+            int, vol.Range(min=0, max=len(profiles.MODELS) - 1)
+        ),
+        vol.Optional("trust"): vol.In(["trusted", "guest", "unknown"]),
         vol.Optional("url"): str,
         vol.Optional("critical"): bool,
         vol.Optional("health_port"): str,
@@ -70,6 +74,7 @@ DEVICE = vol.Schema(
                 "tracker",
             )
         },
+        vol.Optional("snmp"): vol.All([str], vol.Length(max=12)),
         vol.Optional("down_sensor"): str,
         vol.Optional("up_sensor"): str,
     }
@@ -90,6 +95,12 @@ SETTINGS = vol.Schema(
         vol.Optional("alerts"): bool,
         vol.Optional("intel"): {
             vol.Optional("new"): bool,
+            vol.Optional("targets"): vol.All([str], vol.Length(max=8)),
+            vol.Optional("dns"): vol.All(
+                str, vol.Length(max=253), vol.Match(r"^[A-Za-z0-9.-]+$")
+            ),
+            vol.Optional("speed_entity"): str,
+            vol.Optional("speed_hour"): vol.All(int, vol.Range(min=0, max=23)),
             **{
                 vol.Optional(k): vol.All(
                     vol.Coerce(float), vol.Range(min=0.01, max=1000000)
@@ -130,6 +141,8 @@ def records(hass):
         ):
             continue
         ent = entities.async_get(key)
+        if ent and ent.platform == DOMAIN:
+            continue
         dev = devices.async_get(ent.device_id) if ent and ent.device_id else None
         ping = (
             hass.config_entries.async_get_entry(ent.config_entry_id)
@@ -169,6 +182,9 @@ class Monitor:
         self.hass = hass
         self.store = Store(hass, 1, DOMAIN)
         self.old = {}
+        self.outputs = {}
+        self.equipment = {}
+        self.dns = {}
         self.pending = {}
         self.last_sample = 0
         self.links = LinkHistory()
@@ -285,6 +301,21 @@ class Monitor:
         for n in nodes:
             n["radio"] = self.radios.get(n["id"], [None, None, None])
         metrics["intel"] = self.insight
+        operations.annotate(
+            nodes,
+            metrics,
+            rows,
+            effective,
+            self.data.setdefault("memory", {}),
+            now,
+            commit,
+            dt_util.now().hour,
+        )
+        if self.dns.get("host") and self.dns["host"] == cfg.get("intel", {}).get("dns"):
+            metrics["operations"]["dns"] = self.dns
+        metrics["operations"]["speed_status"] = self.data.get("memory", {}).get(
+            "speed_status"
+        )
         metrics["exports"] = (
             self.collector.report()
             if self.collector
@@ -341,6 +372,16 @@ class Monitor:
         res = self.capture(commit=True)
         nodes = res["nodes"]
         metrics = res["metrics"]
+        self.outputs = operations.outputs(nodes, metrics)
+        self.equipment = {n["id"]: n["name"] for n in nodes if n["role"] != "client"}
+        self.outputs.update(
+            {
+                "link_" + n["id"]: n["quality"]["score"]
+                for n in nodes
+                if n["role"] != "client"
+            }
+        )
+        async_dispatcher_send(self.hass, DOMAIN + "_sample")
         events = self.data["events"]
         cfg = res["cfg"]
         changed = False
@@ -386,7 +427,9 @@ class Monitor:
                 events.insert(0, [now, n["name"], reason])
                 changed = True
             if n["status"] == "Offline" and (
-                n.get("critical") or n.get("role") in ("router", "deco", "main")
+                n.get("critical")
+                or n.get("role")
+                in ("router", "deco", "main", "ap", "switch", "equipment")
             ):
                 self.pending.setdefault(k, now)
             else:
@@ -497,6 +540,7 @@ async def save(hass, connection, msg):
     except ValueError as err:
         connection.send_error(msg["id"], "invalid_network", str(err))
         return
+    app.data["events"][:0] = operations.changes(app.data["cfg"], cfg, int(time()))
     app.data["cfg"] = cfg
     app.data["revision"] += 1
     app.pending.clear()
@@ -531,6 +575,53 @@ async def async_setup_entry(hass, entry):
     }
     hass.data[DOMAIN] = app
 
+    async def run_extra(unused=None):
+        opts = app.data["cfg"].get("intel", {})
+        if host := opts.get("dns"):
+            loop = asyncio.get_running_loop()
+            start = loop.time()
+            try:
+                async with asyncio.timeout(5):
+                    await loop.getaddrinfo(host, None)
+                app.dns = {
+                    "host": host,
+                    "failed": False,
+                    "ms": round(1000 * (loop.time() - start), 2),
+                }
+            except (TimeoutError, OSError, UnicodeError, ValueError):
+                app.dns = {"host": host, "failed": True}
+        now = dt_util.now()
+        memory = app.data.setdefault("memory", {})
+        today = now.date().isoformat()
+        if (
+            opts.get("speed_hour") == now.hour
+            and now.minute == 0
+            and (entity := opts.get("speed_entity"))
+            and memory.get("speed_day") != today
+        ):
+            reg = er.async_get(hass).async_get(entity)
+            if (
+                reg
+                and reg.platform == "speedtestdotnet"
+                and entity.startswith("sensor.")
+            ):
+                memory["speed_day"] = today
+                try:
+                    await hass.services.async_call(
+                        "homeassistant",
+                        "update_entity",
+                        {"entity_id": entity},
+                        blocking=True,
+                    )
+                    memory["speed_status"] = [int(time()), "Refresh requested"]
+                except (HomeAssistantError, TimeoutError, ValueError):
+                    memory["speed_status"] = [int(time()), "Refresh failed"]
+
+    entry.async_on_unload(
+        async_track_time_interval(hass, run_extra, timedelta(seconds=60))
+    )
+    entry.async_create_background_task(hass, run_extra(), "Nexus Flow optional checks")
+
     async def run_probes(unused=None):
         await app.probes.run(app.data["cfg"].get("devices", {}))
 
@@ -544,7 +635,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=093",
+        module_url=BASE + "/panel.js?v=100",
         require_admin=True,
     )
     if entry.options.get("collect"):
@@ -567,6 +658,9 @@ async def async_setup_entry(hass, entry):
             async_track_time_interval(hass, app.poll, timedelta(seconds=45))
         )
     app.tick()
+    await hass.config_entries.async_forward_entry_setups(
+        entry, ["sensor", "binary_sensor"]
+    )
     entry.async_on_unload(
         async_track_time_interval(hass, app.tick, timedelta(seconds=15))
     )
@@ -574,6 +668,10 @@ async def async_setup_entry(hass, entry):
 
 
 async def async_unload_entry(hass, entry):
+    if not await hass.config_entries.async_unload_platforms(
+        entry, ["sensor", "binary_sensor"]
+    ):
+        return False
     frontend.async_remove_panel(hass, "nexus-flow")
     app = hass.data.pop(DOMAIN)
     await app.store.async_save(app.data)

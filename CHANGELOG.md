@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.0.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/1.0.0)
+
+Add adaptive wiring, 32 model choices, live editor defaults, link diagnostics, inventory review, ISP reporting and Home Assistant automation entities. [Upgrade notes](releases/1.0.0.md).
+
 ## [0.9.3](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.9.3)
 
 Consolidate the dashboard into four tabs with a single network editor and shared settings form. Add local Huawei 5G access point and Wi-Fi client support.

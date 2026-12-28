@@ -1099,3 +1099,67 @@ class TestModelHints(unittest.TestCase):
             ("TL-SG108", 12),
         ]:
             self.assertEqual(classify(text)[1], expected)
+
+
+class TestOperations(unittest.TestCase):
+    def setUp(self):
+        from datetime import datetime
+        from nf_test import profiles, insights, operations
+        self.ops = operations
+        self.cfg = {"devices": {"static.p": {"role": "switch", "static": True, "name": "PoE switch", "parent": "gateway"}}}
+        self.nodes, self.m = build([], self.cfg, now=5000)
+        Health().assess(self.nodes, self.m, self.cfg, [], {}, 5000, True)
+        profiles.identify(self.nodes, [], {}, {}, {}, lambda m: None, self.cfg, {}, "2026-12-28", 5000, True)
+        self.m["intel"] = insights.observe({"cfg": self.cfg}, self.nodes, self.m, [], 5000, datetime.fromtimestamp(5000))
+        self.mem = {}
+
+    def sample(self, t, commit=True):
+        for n in self.nodes:
+            n["health"].update(issues=[], grade="Unknown")
+        self.ops.annotate(self.nodes, self.m, [], self.cfg, self.mem, t, commit, 1)
+        return self.ops.outputs(self.nodes, self.m)
+
+    def test_unknown_is_not_a_good_reading(self):
+        result = self.sample(5000)
+        self.assertIsNone(result["dns"])
+        self.assertIsNone(result["weakest"])
+        self.assertEqual(len(result), 17)
+        self.assertEqual(self.nodes[1]["asset"], 20)
+
+    def test_trend_and_path_reset(self):
+        n = self.nodes[1]
+        n["health"]["port"] = "ether2"
+        for i in range(7):
+            self.m["ports"]["ether2"] = {"up": bool(i%2)}
+            n["probe"] = {"latency": 12*i}
+            result = self.sample(5000+i*60)
+        self.assertTrue(result["degraded"])
+        self.assertEqual(n["quality"]["jitter"], 12)
+        self.assertIn("Port flapping", n["quality"]["trend"])
+        self.assertIn("Rising delay", n["quality"]["trend"])
+        self.assertEqual(self.m["operations"]["incidents"][0][0], n["id"])
+        n["health"]["port"] = "ether3"
+        self.sample(5420)
+        self.assertIsNone(n["quality"]["jitter"])
+
+    def test_hourly_comparison_and_private_config(self):
+        self.m["latency"] = [10,"ms"]
+        for i in range(32):
+            self.sample(5000+i*60)
+        self.m["latency"] = [100,"ms"]
+        self.sample(7000,False)
+        self.assertTrue(self.m["operations"]["baseline"])
+        self.assertEqual(len(self.mem["wan_hours"]["1"]["latency"]), 32)
+        event = self.ops.changes({}, {"intel": {"dns":"internal.example"}}, 1)
+        self.assertNotIn("internal.example", str(event))
+
+    def test_manual_model_and_names(self):
+        from nf_test import profiles
+        import json
+        line = (Path(sys.path[0])/"www/studio.js").read_text().splitlines()[0]
+        self.assertEqual(json.loads(line.split("=",1)[1]), list(profiles.MODELS))
+        cfg = self.cfg
+        cfg["devices"]["static.p"]["asset"] = 31
+        nodes,_ = build([],cfg,now=5000)
+        profiles.identify(nodes, [], {}, {}, {}, lambda m: None, cfg, {}, "2026-12-28", 5000, True)
+        self.assertEqual(nodes[1]["asset"],31)
