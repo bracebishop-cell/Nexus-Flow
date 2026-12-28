@@ -1,5 +1,9 @@
 # Release notes
 
+## [0.3.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.3.0)
+
+Added directional traffic calculations, dedicated port mappings, interactive links, hourly charts, sampled peaks, load indicators and client rankings.
+
 ## [0.2.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.2.0)
 
 Nexus Flow now reads the existing Home Assistant entities from [dkwolf1/ha-deco](https://github.com/dkwolf1/ha-deco) and [Csontikka/ha-mikrotik-extended](https://github.com/Csontikka/ha-mikrotik-extended).

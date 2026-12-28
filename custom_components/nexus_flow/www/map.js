@@ -17,7 +17,7 @@ let panX = 0,
     mode = 0,
     mix = 0,
     time = 0,
-    W, H, F, hits = []
+    W, H, F, hits = [], edges = []
 let db, call, cat = [],
     nodes = [],
     labels = [],
@@ -82,6 +82,7 @@ function inspect(i) {
 function showCard(resetForm = false) {
     let n = nodes[chosen];
     if (!n) return
+    trafficCard(n)
     $('name').textContent = n.name;
     $('subtitle').textContent = n.entity || 'Assign gateway connectivity in Settings'
     let rows = {
@@ -119,7 +120,9 @@ function showCard(resetForm = false) {
         'Last state change': stamp(n.last),
         'Also reported by': n.also
     }
+    if (n.role !== 'client') { rows['Local download']=rows.Download; rows['Local upload']=rows.Upload; delete rows.Download; delete rows.Upload }
     if (n.status !== 'Online') {
+        delete rows['Local download']; delete rows['Local upload']
         delete rows.Download;
         delete rows['Router client RX']; delete rows['Router client TX']; delete rows.Upload
     }
@@ -278,7 +281,7 @@ function editDevice(id) {
         ['none', 'Unassigned'], ...db.nodes.filter(x => x.id !== id && x.role !== 'client').map(x => [x.id, x.name])
     ], d.parent) + '</select></label>') + '<label>Icon<select id=icon>' + options([
         ['', 'Automatic'], ...['Router', 'Deco', 'Laptop', 'Phone', 'TV', 'TV box', 'Tablet', 'Server', 'Camera'].map((n, i) => [String(i), n])
-    ], String(d.asset ?? '')) + '</select></label><label>Management URL<input id=address type=url value="' + esc(d.url ?? n?.url) + '"></label></div><p><label><input type=checkbox id=critical ' + (d.critical ? 'checked' : '') + '> Critical device</label></p><button onclick="saveDevice(false)">Save device</button> <button onclick="saveDevice(true)">Reset override</button>'
+    ], String(d.asset ?? '')) + '</select></label><label>Management URL<input id=address type=url value="' + esc(d.url ?? n?.url) + '"></label></div>' + (id==='gateway'?'':'<p>Optional dedicated link sensors · For a router LAN port use TX for download and RX for upload. Leave blank for automatic estimates.</p><div class=fields><label>↓ Download<input list=entities id=downSensor value="'+esc(d.down_sensor)+'"></label><label>↑ Upload<input list=entities id=upSensor value="'+esc(d.up_sensor)+'"></label></div>') + '<p><label><input type=checkbox id=critical ' + (d.critical ? 'checked' : '') + '> Critical device</label></p><button onclick="saveDevice(false)">Save device</button> <button onclick="saveDevice(true)">Reset override</button>'
 }
 
 function valid(id) {
@@ -310,6 +313,12 @@ function saveDevice(remove) {
             parent: $('parentId')?.value || ''
         }
         if ($('icon').value !== '') opt.asset = Number($('icon').value)
+        for(const [field,input] of [['down_sensor','downSensor'],['up_sensor','upSensor']]){
+            const v=$(input)?.value.trim()
+            if(!v) continue
+            if(!valid(v) && v!==c.devices[id]?.[field]) return alert('Unknown entity '+v)
+            opt[field]=v
+        }
         c.devices[id] = opt
     }
     save(c, rev)
@@ -425,7 +434,7 @@ function layout(i) {
     ['sky', 'rad', 'flat'].forEach((id, j) => $(id).classList.toggle('active', j === i));
     $('auto').disabled = flat;
     $('styleSelect').disabled = flat;
-    $('maphelp').textContent = flat ? 'Drag to pan · Pinch or scroll to zoom · Tap a device to see its path and details.' : 'Particles show reported traffic · Drag to orbit · Shift-drag or use two fingers to pan · Pinch or scroll to zoom · Select a device for details.'
+    $('maphelp').textContent = flat ? 'Drag to pan · Pinch or scroll to zoom · Tap a link or device · Mint ↓ Blue ↑' : 'Tap a link for traffic · Mint ↓ Blue ↑ · Drag to orbit · Shift-drag or use two fingers to pan · Pinch or scroll to zoom · Select a device for details.'
 }
 
 function reset() {
@@ -646,6 +655,7 @@ function frame(now) {
             length: 101
         }, (_, j) => proj([r * cos(j * pi / 50), -16, r * sin(j * pi / 50)])), null, 'rgba(102,218,255,' + mix * .35 + ')', 1)
     let off = i => nodes[i].status === 'Offline';
+    edges = []
     parents().forEach((u, i) => {
         if (u < 0) return
         let A = P[u],
@@ -654,10 +664,11 @@ function frame(now) {
             Q = Array.from({
                 length: 21
             }, (_, m) => at(m / 20)),
-            rates = nodes[i].rates || [],
+            rates = nodes[i].flow?.rates || [],
             hot = rates.some(v => v && v[0] > 10)
+        edges.push({i,Q})
         let focus = route.includes(i),
-            col = off(i) ? red : focus ? '#ffe59a' : hot ? aqua : '#64c9d0'
+            col = off(i) ? red : nodes[i].flow?.load >= 80 ? '#ffad68' : focus ? '#ffe59a' : hot ? aqua : '#64c9d0'
         path(Q, null, col + '30', focus ? 12 : 8);
         if (/wifi|wireless|ghz|2[._]4g|5g|wlan/i.test(nodes[i].link)) ctx.setLineDash([8, 5]);
         else if (!/ether|wired|lan/i.test(nodes[i].link)) ctx.setLineDash([2, 5]);
@@ -789,7 +800,17 @@ cv.onpointerup = e => {
             k
         }) => Math.hypot(x - X, y - Y + (flat ? 0 : 15 * k)) < Math.max(22, k * 38));
     if (h) inspect(h.i);
-    else closeCard()
+    else {
+        let nearest=13, target=-1
+        for(const {i,Q} of edges) for(let j=1;j<Q.length;j++){
+            const [a,b]=Q[j-1], dx=Q[j][0]-a, dy=Q[j][1]-b
+            const t=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1)))
+            const distance=Math.hypot(x-a-t*dx,y-b-t*dy)
+            if(distance<nearest){ nearest=distance;target=i }
+        }
+        if(target>=0) inspect(target)
+        else closeCard()
+    }
 }
 document.addEventListener("keydown", e => {
     if (e.key === "Escape") {
@@ -816,4 +837,36 @@ cv.onkeydown = e => {
         e.preventDefault();
         f()
     }
+}
+function trafficCard(n) {
+    const f=n.flow, el=$('traffic')
+    if (!f) { el.innerHTML=''; return }
+    const history=f.history || [], colors=['#64f5d3','#8db5ff']
+    const ceiling=Math.max(.001,...history.flatMap(p=>p.slice(1)))
+    const end=Math.max(Date.now()/1000,history.at(-1)?.[0]||0)
+    const parent=db.nodes.find(x=>x.id===n.parent)
+    const title=n.role==='router'?'Internet · WAN':parent?parent.name+' → '+n.name:'Local traffic · no uplink'
+    let graph='', stats=''
+    for(let i=0;i<2;i++){
+        let last, peak=null
+        for(const p of history){
+            const v=p[i+1]
+            if(v==null){last=null;continue}
+            peak=Math.max(peak,v)
+            const x=258-(end-p[0])*256/3600,y=64-v*60/ceiling
+            if(last && p[0]-last.t<105) graph+='<line x1="'+last.x+'" y1="'+last.y+'" x2="'+x+'" y2="'+y+'" stroke="'+colors[i]+'" stroke-width="2"/>'
+            graph+='<circle cx="'+x+'" cy="'+y+'" r="1.6" fill="'+colors[i]+'"><title>'+stamp(p[0])+' · '+v+' Mbps</title></circle>'
+            last={x,y,t:p[0]}
+        }
+        stats+='<div style="color:'+colors[i]+'"><small>'+(i?'↑ Upload':'↓ Download')+'</small><br><b>'+esc(fmt(f.rates[i]))+'</b><br><small>'+esc(f.sources[i])+'<br>Peak '+(peak===null?'—':peak+' Mbps')+'</small></div>'
+    }
+    const top=f.top.map(id=>db.nodes.findIndex(x=>x.id===id)).filter(i=>i>=0).map(i=>{
+        const x=db.nodes[i],r=x.flow.rates
+        return '<button style="width:100%;text-align:left;margin-top:4px" onclick="jump('+i+')">'+esc(x.name)+'<br><small>↓ '+esc(fmt(r[0]))+' · ↑ '+esc(fmt(r[1]))+'</small></button>'
+    }).join('')
+    el.innerHTML='<b>'+esc(title)+'</b><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0">'+stats+'</div>'+
+        (graph?'<svg viewBox="0 0 260 68" width="100%" style="background:#071421;border-radius:8px" aria-label="Sampled Mbps over the last hour">'+graph+'</svg><small>60 min ago <span style="float:right">Now</span></small>':'<small>Waiting for traffic samples</small>')+
+        (f.load!=null?'<p style="color:'+(f.load>=80?'#ffbb76':'inherit')+'">'+f.load+'% of negotiated rate'+(f.load>=80?' · High load':'')+'</p>':'')+
+        (n.role==='client'?'':'<p>'+f.tracked+' tracked downstream clients</p>')+
+        (top?'<small>Most active tracked clients · both directions</small>'+top:'')
 }

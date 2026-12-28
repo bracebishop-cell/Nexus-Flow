@@ -4,6 +4,7 @@ import math
 import re
 from urllib.parse import urlsplit
 
+from .traffic import calculate
 from .sources import enrich, mac_key, resolve
 
 SOURCES = {
@@ -349,4 +350,5 @@ def build(records, cfg):
             visited.add(p)
             p = network[p]["parent"]
     enrich(devices, metrics, ctx, byid, mappings, metric, online, first)
+    calculate(devices, metrics, overrides, byid, metric)
     return devices, metrics

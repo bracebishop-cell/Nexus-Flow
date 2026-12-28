@@ -18,6 +18,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
+from .traffic import LinkHistory
 from .network import build, url_ok
 
 DOMAIN = "nexus_flow"
@@ -42,6 +43,8 @@ DEVICE = vol.Schema(
         vol.Optional("asset"): vol.All(int, vol.Range(min=0, max=8)),
         vol.Optional("url"): str,
         vol.Optional("critical"): bool,
+        vol.Optional("down_sensor"): str,
+        vol.Optional("up_sensor"): str,
     }
 )
 SETTINGS = vol.Schema(
@@ -100,6 +103,7 @@ class Monitor:
         self.old = {}
         self.pending = {}
         self.last_sample = 0
+        self.links = LinkHistory()
         self.last_saved = 0
 
     def capture(self, catalog=False):
@@ -187,6 +191,7 @@ class Monitor:
                 changed = True
         if now - self.last_sample >= 60:
             self.last_sample = now
+            self.links.sample(nodes, now)
             samples = self.data["samples"]
             samples.append(
                 [
@@ -218,7 +223,9 @@ def read(hass, connection, msg):
     if not (app := hass.data.get(DOMAIN)):
         connection.send_error(msg["id"], "unavailable", "Integration not loaded")
         return
-    connection.send_result(msg["id"], app.capture(msg["catalog"]))
+    result = app.capture(msg["catalog"])
+    app.links.attach(result["nodes"], int(time()))
+    connection.send_result(msg["id"], result)
 
 
 @websocket_api.websocket_command(
@@ -253,7 +260,9 @@ async def save(hass, connection, msg):
         persistent_notification.async_dismiss(hass, DOMAIN)
     app.tick()
     await app.store.async_save(app.data)
-    connection.send_result(msg["id"], app.capture(True))
+    result = app.capture(True)
+    app.links.attach(result["nodes"], int(time()))
+    connection.send_result(msg["id"], result)
 
 
 async def async_setup(hass, config):
@@ -280,7 +289,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=020",
+        module_url=BASE + "/panel.js?v=030",
         require_admin=True,
     )
     app.tick()

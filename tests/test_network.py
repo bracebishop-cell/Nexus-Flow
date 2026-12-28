@@ -212,3 +212,82 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(d["rates"][0][0], 1)
         self.assertEqual(d["port"], "bridge1")
         self.assertEqual(d["router_rates"][0][0], 8)
+
+
+class TrafficTests(unittest.TestCase):
+    def setUp(self):
+        self.base = row("base", "AA:00:00:00:00:01", master=True)
+        self.sat = row(
+            "sat", "AA:00:00:00:00:02", master=False, deco_mac=self.base["a"]["mac"]
+        )
+        self.phone = row(
+            "phone",
+            "AA:00:00:00:00:03",
+            deco_mac=self.sat["a"]["mac"],
+            down_kilobytes_per_s=125,
+            up_kilobytes_per_s=0,
+        )
+        self.rows = [self.base, self.sat, self.phone]
+
+    def sensor(self, node, field, value, unit="kB/s"):
+        self.rows.append(
+            dict(
+                id="sensor." + node["name"] + "_" + field,
+                source="tplink_deco",
+                uid=node["a"]["mac"] + "_" + field,
+                state=value,
+                name=field,
+                last=0,
+                a={"unit_of_measurement": unit},
+            )
+        )
+
+    def flows(self, cfg=None):
+        return {n["name"]: n["flow"] for n in build(self.rows, cfg or {})[0]}
+
+    def test_local_subtotals_replace_clients(self):
+        self.sensor(self.base, "down", 250)
+        self.sensor(self.sat, "down", 125)
+        self.sensor(self.sat, "backhaul_speed", 1, "Mbit/s")
+        f = self.flows()
+        self.assertEqual(f["base"]["rates"], [[3, "Mbps"], [0, "Mbps"]])
+        self.assertEqual(f["base"]["sources"], ["Estimated", "Partial estimate"])
+        self.assertEqual(f["base"]["top"], [self.phone["id"]])
+        self.assertEqual(f["sat"]["load"], 100)
+        self.assertEqual(f["MikroTik"]["rates"], [None, None])
+
+    def test_offline_and_unknown(self):
+        self.phone["state"] = "not_home"
+        self.assertEqual(self.flows()["sat"]["rates"], [None, None])
+        self.sensor(self.sat, "down", 0)
+        self.assertEqual(self.flows()["sat"]["rates"][0], [0, "Mbps"])
+        self.sat["state"] = "not_home"
+        self.assertEqual(self.flows()["base"]["rates"], [None, None])
+
+    def test_port_override(self):
+        self.sensor(self.sat, "port", 2000000, "B/s")
+        self.sensor(self.sat, "total", 2000000, "B")
+        cfg = {
+            "devices": {
+                self.sat["id"]: {
+                    "down_sensor": "sensor.sat_port",
+                    "up_sensor": "sensor.sat_total",
+                }
+            }
+        }
+        f = self.flows(cfg)
+        self.assertEqual(f["sat"]["rates"], [[16, "Mbps"], None])
+        self.assertEqual(f["base"]["rates"], [[16, "Mbps"], None])
+
+    def test_history(self):
+        from nf_test.traffic import LinkHistory
+
+        h = LinkHistory()
+        nodes = build(self.rows, {})[0]
+        for t in range(0, 7200, 60):
+            h.sample(nodes, t)
+        h.attach(nodes, 7199)
+        self.assertEqual(len(nodes[1]["flow"]["history"]), 60)
+        nodes[1]["parent"] = "other"
+        h.attach(nodes, 7199)
+        self.assertFalse(nodes[1]["flow"]["history"])

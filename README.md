@@ -67,7 +67,7 @@ For manual installation, extract the [latest release source ZIP](https://github.
 ## Reading the map
 
 - **Solid lines** show wired connections. **Dashed lines** show Wi-Fi. Dots indicate an unknown connection type. An unassigned device has no uplink line.
-- **Moving particles** represent reported client traffic. A quiet link may have no rate data. Select the device to check.
+- **Moving particles** show link traffic using reported rates or downstream estimates. A quiet link may have no rate data. Select the device to check.
 - **Unknown** means a reading is missing or cannot be interpreted. The health percentage excludes unknown checks, so review the coverage beside it.
 - **Optional alerts** group affected devices under a failed upstream node. After two minutes offline, Home Assistant displays a persistent notification.
 
@@ -77,4 +77,22 @@ Nexus Flow stores settings, recent samples and event history in Home Assistant. 
 
 Read the [configuration guide](docs/setup.md) or [troubleshooting notes](docs/troubleshooting.md). When [reporting an issue](https://github.com/bracebishop-cell/Nexus-Flow/issues/new/choose), remove credentials, IP addresses, MAC addresses and identifying names from screenshots and logs.
 
-**Testing** · Version 0.2.0 was tested with simulated entities on Home Assistant Core 2026.2.3. Live hardware and the iOS companion app still need verification.
+### Inspect a link
+
+Tap a line or its downstream device. Mint shows download and blue shows upload. Each direction has its own source. A dash means the rate is unavailable. A zero is a valid reading.
+
+| Source | How to read it |
+| --- | --- |
+| WAN sensor | Gateway internet traffic, kept separate from LAN estimates |
+| Mapped sensor | Your dedicated directional rate sensor from Settings → Device mapping |
+| Deco client or MikroTik client | Traffic reported for a tracked device |
+| Estimated | Local Deco client subtotal plus the branches below it, each counted once |
+| Partial estimate | Some readings or client counts are missing |
+
+For a dedicated **router LAN port** feeding a Deco, map **TX to download** and **RX to upload** on that Deco. Use rate sensors such as kB/s or Mbit/s. Keep shared bridges, mesh-wide totals and cumulative byte counters out of individual link mappings. For WAN, RX is download and TX is upload.
+
+If a node subtotal is missing, Nexus Flow falls back to known clients. Check each uplink in Settings. Unassigned nodes cannot contribute to an upstream estimate. Local transfers, missing devices and polling delays can make estimates differ from physical port readings. Amber highlights a direction reaching 80% of reported negotiated speed, which alone cannot diagnose congestion.
+
+The link chart keeps up to 60 minute samples in memory for the first 256 devices and resets on restart. Peaks are sampled. Rankings use the combined reported rates of online tracked clients, including other map pages. Enable client trackers in your source integration to see names.
+
+**Testing** · Version 0.3.0 was tested with simulated entities on Home Assistant Core 2026.2.3. Live hardware and the iOS companion app still need verification.
