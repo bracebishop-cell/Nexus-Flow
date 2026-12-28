@@ -1,21 +1,15 @@
 const $ = id => document.getElementById(id),
     cv = $('view'),
-    ctx = cv.getContext('2d'),
-    pic = new Image;
-pic.src = 'devices.png'
+    ctx = cv.getContext('2d');
 const marks = ['<path d="M9 48V16L45 48V16M19 12L55 44V12"/>', '<ellipse cx="32" cy="32" rx="29" ry="12" transform="rotate(-38 32 32)"/><circle cx="32" cy="32" r="6" fill="#60f4da"/><circle cx="50" cy="15" r="4" fill="#95aaff"/>', '<path d="M6 21Q20 7 32 21T58 21M6 33Q20 19 32 33T58 33M6 45Q20 31 32 45T58 45"/>', '<path d="M32 5L56 19V45L32 59 8 45V19Z M8 19L32 33 56 19M32 33V59M20 12L44 26V40"/>', '<path d="M13 48L13 16 51 48V16"/>' + [13, 51].map(x => [16, 48].map(y => '<circle cx="' + x + '" cy="' + y + '" r="6" fill="#102238"/>').join('')).join(''), '<path d="M6 34H18L27 12 37 52 45 30H58M11 22A24 24 0 0 1 51 16M12 47A24 24 0 0 0 54 42"/>']
 $('mark').innerHTML = '<svg viewBox="0 0 64 64" stroke="url(#nodes)" stroke-width="4.7" stroke-linejoin="round" stroke-linecap="round" fill="none"><defs><linearGradient id="nodes" x2="1" y2=".8"><stop stop-color="#72ffce"/><stop offset="1" stop-color="#729aff"/></linearGradient></defs>' + marks[4] + '</svg>'
 let panX = 0,
     panY = 0,
-    flat = false,
     chosen = 0,
-    turn = false,
     moving = !matchMedia('(prefers-reduced-motion: reduce)').matches,
     yaw = 0,
     pitch = .8,
     scale = 1,
-    mode = 0,
-    mix = 0,
     time = 0,
     W, H, F, hits = [], edges = []
 let db, call, cat = [],
@@ -71,7 +65,6 @@ function closeCard() {
 
 function inspect(i) {
     if (!nodes[i]) return
-    spin(false);
     chosen = i;
     openId = nodes[i].id;
     $('picker').selectedIndex = i;
@@ -203,7 +196,6 @@ function jump(j) {
     const index=nodes.findIndex(v=>v.id===n.id)
     if(index>=0) inspect(index)
     else {
-        spin(false)
         $('drawer').hidden=false
         showCard(true)
     }
@@ -404,35 +396,25 @@ function positions() {
     rows.forEach((row,r)=>row.forEach((i,j)=>slots[i]=[1+(j+.5)*cols/row.length-.5,r]))
     const base=Math.min(1.12,colSpace/145,rowSpace/145)
     F=base*scale
-    const orbitOrder=rows.flat()
-    const radius=Math.min(W,H-130)*.39/base
     for(let i=0;i<nodes.length;i++){
         const [col,row]=slots[i]
         let x=(col+.5)*colSpace-W/2, y=rows.length===1?0:70+row*rowSpace-H*.49
         if(!clients.length)x=(row%2?-.19:.19)*W
-        if(flat){
-            out[i]=[panX+W/2+x*scale,panY+H*.49+y*scale]
-            continue
-        }
         const depth=y/(base*sin(.79)+y*cos(.79)/1800)
         const lateral=x*(1-depth*cos(.79)/1800)/base
-        const client=nodes[i].role==='client'
-        const angle=2*pi*(client?orbitOrder.indexOf(i)/clients.length:(nets.indexOf(i)-1)/Math.max(1,nets.length-1))
-        const r=i===0?0:radius*(client?1:.48)
-        out[i]=[lateral*(1-mix)+r*sin(angle)*mix,23,depth*(1-mix)-r*cos(angle)*mix]
+        out[i]=[lateral,23,depth]
     }
     return out
 }
 
 function linkPoint(A,B,t,client){
-    const [x,y]=flat?A:proj(A), [u,v]=flat?B:proj(B)
-    const weight=flat?1:1-mix
+    const [x,y]=proj(A), [u,v]=proj(B)
     let px=x+(u-x)*t,py=y+(v-y)*t
     if(client){
-        const bend=Math.min(54,rowSpace*.48)*Math.min(1,Math.abs(u-x)/(colSpace*2.1*scale))*scale*weight
+        const bend=Math.min(54,rowSpace*.48)*Math.min(1,Math.abs(u-x)/(colSpace*2.1*scale))*scale
         py-=bend*Math.sin(pi*t)
     }else{
-        px-=Math.min(42,colSpace*.39)*scale*weight*Math.sin(pi*t)
+        px-=Math.min(42,colSpace*.39)*scale*Math.sin(pi*t)
     }
     return [px,py]
 }
@@ -444,24 +426,7 @@ addEventListener('resize', () => {
     }
 })
 
-function spin(v) {
-    turn = v;
-    $('auto').classList.toggle('active', v);
-    $('auto').textContent = v ? 'Ⅱ Stop orbit' : '↻ Auto orbit'
-}
-
-function layout(i) {
-    flat = i === 2;
-    mode = i === 1 ? 1 : 0;
-    reset();
-    ['sky', 'rad', 'flat'].forEach((id, j) => $(id).classList.toggle('active', j === i));
-    $('auto').disabled = flat;
-    $('styleSelect').disabled = flat;
-    $('maphelp').textContent = flat ? 'Drag to pan · Pinch or scroll to zoom · Tap a link or device · Mint ↓ Blue ↑' : 'Tap a link for traffic · Mint ↓ Blue ↑ · Drag to orbit · Shift-drag or use two fingers to pan · Pinch or scroll to zoom · Select a device for details.'
-}
-
 function reset() {
-    spin(false);
     panX = panY = 0;
     yaw = 0;
     pitch = .79;
@@ -565,10 +530,7 @@ function renderNode(o, i, offline) {
     ctx.shadowBlur = 0
     if (offline) ctx.globalAlpha = .48
     let a = asset[i]
-    if ($('styleSelect').selectedIndex && pic.naturalWidth) {
-        let size = k * (i === 0 ? 81 : 65);
-        ctx.drawImage(pic, a % 3 * 418, Math.floor(a / 3) * 418, 418, 418, X - size / 2, Y - size * .83, size, size)
-    } else if (a === 1) {
+    if (a === 1) {
         let circle = (y, r) => Array.from({
                 length: 33
             }, (_, j) => proj([o[0] + r * cos(j * pi / 16), o[1] + y, o[2] + r * sin(j * pi / 16)])),
@@ -658,10 +620,7 @@ function frame(now) {
     }
     let dt = Math.min(.08, (now - prev) / 1000);
     prev = now;
-    if (turn) yaw += dt * .19;
     if (moving) time += dt
-    mix += (mode - mix) * Math.min(1, dt * 6)
-    if(Math.abs(mode-mix)<.005) mix=mode
     if (!db || tab !== 'Map' || !W || !H) {
         requestAnimationFrame(frame);
         return
@@ -671,13 +630,8 @@ function frame(now) {
         route = $('drawer').hidden || nodes[chosen]?.id!==openId ? [] : chain(chosen)
     ctx.clearRect(0, 0, W, H);
     ctx.lineJoin = 'round'
-    if (!flat)
         for (let j = -480; j <= 480; j += 40)
             for (let t of [0, 1]) path([-480, 480].map(q => proj(t ? [j, -42, q] : [q, -42, j])), null, '#49739738', .7)
-    if (!flat && mix > .02)
-        for (let r of [115, 220]) path(Array.from({
-            length: 101
-        }, (_, j) => proj([r * cos(j * pi / 50), -16, r * sin(j * pi / 50)])), null, 'rgba(102,218,255,' + mix * .35 + ')', 1)
     let off = i => nodes[i].status === 'Offline';
     edges = []
     parents().forEach((u, i) => {
@@ -714,24 +668,7 @@ function frame(now) {
         }
     })
     hits = [];
-    if (flat) {
-        P.forEach(([X, Y], i) => {
-            let r = Math.min(W < 610 ? 17 : 28, rowSpace*.20,colSpace*.22) * scale
-            ctx.globalAlpha = off(i) ? .52 : 1;
-            dot([X, Y], r + 2, off(i) ? red : route.includes(i) ? '#ffe59a' : '#548b9f');
-            dot([X, Y], r, '#182c42')
-            let a = asset[i];
-            if (pic.naturalWidth) ctx.drawImage(pic, a % 3 * 418, Math.floor(a / 3) * 418, 418, 418, X - r * .88, Y - r * .88, r * 1.76, r * 1.76);
-            ctx.globalAlpha = 1;
-            hits.push({
-                i,
-                X,
-                Y,
-                k: r / 31,
-                Z: 0
-            })
-        })
-    } else P.map((o, i) => [o, i]).sort(([a], [b]) => proj(a)[2] - proj(b)[2]).forEach(([o, i]) => renderNode(o, i, off(i)))
+    P.map((o, i) => [o, i]).sort(([a], [b]) => proj(a)[2] - proj(b)[2]).forEach(([o, i]) => renderNode(o, i, off(i)))
     let used = [];
     ctx.font = '600 ' + (W < 610 ? 10 : W < 920 ? 12 : 14) + 'px system-ui';
     ctx.textAlign = 'center'
@@ -741,16 +678,16 @@ function frame(now) {
             X,
             Y,
             k
-        } = h, limit = Math.max(6,Math.min(19,Math.floor((colSpace-19)/(W<610?5.9:8)))), shortName = labels[i].length > limit ? labels[i].slice(0, limit - 4) + '…'+labels[i].slice(-3) : labels[i], w = Math.min(Math.max(48,colSpace*scale-3),ctx.measureText(shortName).width + (W < 610 ? 20 : 30)), x = clamp(X, w / 2 + 2, W - w / 2 - 2), base = Y + Math.max(12, k * (flat ? 31 : 12)) + 17, y = base
+        } = h, limit = Math.max(6,Math.min(19,Math.floor((colSpace-19)/(W<610?5.9:8)))), shortName = labels[i].length > limit ? labels[i].slice(0, limit - 4) + '…'+labels[i].slice(-3) : labels[i], w = Math.min(Math.max(48,colSpace*scale-3),ctx.measureText(shortName).width + (W < 610 ? 20 : 30)), x = clamp(X, w / 2 + 2, W - w / 2 - 2), base = Y + Math.max(12, k * 12) + 17, y = base
         if (X < 0 || X > W || Y < -10 || Y > H) continue
         let best = 1e6
-        if((flat || (yaw===0 && pitch===.79 && mix<.01)) && rowSpace*scale<48 && i!==chosen && nodes[i].role==='client') continue
-        for (let dy of (flat || (yaw===0 && pitch===.79 && mix<.01))?[0]:[0, 31, -31, 62, -62, 93, -93, -124, 124])
-            for (let dx of (flat || (yaw===0 && pitch===.79 && mix<.01))?[0]:[0, -w * .6, w * .6, -w, w]) {
+        if((yaw===0 && pitch===.79) && rowSpace*scale<48 && i!==chosen && nodes[i].role==='client') continue
+        for (let dy of (yaw===0 && pitch===.79)?[0]:[0, 31, -31, 62, -62, 93, -93, -124, 124])
+            for (let dx of (yaw===0 && pitch===.79)?[0]:[0, -w * .6, w * .6, -w, w]) {
                 let l = clamp(X + dx, w / 2 + 2, W - w / 2 - 2),
                     t = base + dy
                 if (t < 14 || t > H - 15) continue
-                let cost = Math.abs(l - X)*1.6 + Math.abs(dy) * 1.5 + (used.some(([a, b, d]) => Math.abs(l - a) < (w + d) / 2 + 3 && Math.abs(t - b) < 30) ? 5000 : 0) + (hits.some(v => Math.abs(l - v.X) < w / 2 + v.k * 24 && t > v.Y - v.k * 48 - 12 && t < v.Y + v.k * (flat ? 30 : 8) + 11) ? 300 : 0) + (t > H - 60 && l > W - 195 ? 600 : 0)
+                let cost = Math.abs(l - X)*1.6 + Math.abs(dy) * 1.5 + (used.some(([a, b, d]) => Math.abs(l - a) < (w + d) / 2 + 3 && Math.abs(t - b) < 30) ? 5000 : 0) + (hits.some(v => Math.abs(l - v.X) < w / 2 + v.k * 24 && t > v.Y - v.k * 48 - 12 && t < v.Y + v.k * 8 + 11) ? 300 : 0) + (t > H - 60 && l > W - 195 ? 600 : 0)
                 if (cost < best) {
                     best = cost;
                     x = l;
@@ -783,7 +720,6 @@ const distance = () => {
     return Math.hypot(a.x - b.x, a.y - b.y)
 }
 cv.onpointerdown = e => {
-    spin(false);
     cv.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, e);
     travel = pts.size > 1 ? 100 : 0
@@ -802,7 +738,7 @@ cv.onpointermove = e => {
     let dx = e.x - old.x,
         dy = e.y - old.y;
     travel += Math.hypot(dx, dy);
-    if (flat || e.shiftKey) {
+    if (e.shiftKey) {
         panX += dx;
         panY += dy;
         return
@@ -824,7 +760,7 @@ cv.onpointerup = e => {
             X,
             Y,
             k
-        }) => Math.hypot(x - X, y - Y + (flat ? 0 : 15 * k)) < Math.max(22, k * 38));
+        }) => Math.hypot(x - X, y - Y + 15 * k) < Math.max(22, k * 38));
     if (h) inspect(h.i);
     else {
         let nearest=13, target=-1
@@ -859,7 +795,6 @@ cv.onkeydown = e => {
         '-': () => zoom(.87)
     } [e.key];
     if (f) {
-        spin(false);
         e.preventDefault();
         f()
     }

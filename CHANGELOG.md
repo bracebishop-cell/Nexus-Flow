@@ -1,5 +1,9 @@
 # Release notes
 
+## [0.3.4](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.3.4)
+
+Use 3D Skyline and 3D device models exclusively. Remove the view toolbar.
+
 ## [0.3.3](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.3.3)
 
 Show clients only during reported traffic. Keep infrastructure visible and the complete inventory available in Devices.

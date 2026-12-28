@@ -25,11 +25,6 @@
 
 If the living room TV starts buffering, select it on the map. Its highlighted path shows which Deco serves it and how that node connects to the gateway. Check the signal and traffic readings, then compare them with the router's WAN rates and internet reachability.
 
-| Trace a path in 2D | Explore the mesh in 3D |
-| :--- | :--- |
-| [![The selected Smart TV and its path through the lounge Deco](docs/images/path.jpg)](docs/images/path.jpg) | [![Orbit layout with the router at the centre](docs/images/orbit.jpg)](docs/images/orbit.jpg) |
-| Select any hop to inspect its address, uplink and available metrics. | Rotate, tilt and zoom, or switch between models and photo icons. |
-
 ## Quick start
 
 You need a Home Assistant administrator account and existing network entities. Nexus Flow reads enabled trackers and sensors from [MikroTik Extended](https://github.com/Csontikka/ha-mikrotik-extended) and [TP-Link Deco](https://github.com/dkwolf1/ha-deco). The dashboard does not need your router password.
@@ -56,7 +51,7 @@ For manual installation, extract the [latest release source ZIP](https://github.
 
 | View | What you can do |
 | --- | --- |
-| Map | Switch between Skyline, 2D and Orbit. Select a device to trace its route. |
+| Map | Drag to rotate 3D Skyline and pinch to zoom. Select a device to trace its route. |
 | Devices | Search by name, entity, IP or MAC. Open a configured device web interface. |
 | Mesh | Check Deco status, parent nodes and the connection information each tracker reports. |
 | Router | Compare WAN rates, CPU, memory, temperature and uptime. |
@@ -79,7 +74,7 @@ Read the [configuration guide](docs/setup.md) or [troubleshooting notes](docs/tr
 
 ### One map for active clients
 
-All three map modes keep network equipment visible. A client appears only while online with a positive reported upload or download rate. Idle clients and those without rate readings remain in Devices. Zoom for detail and tap for full names. When available, Nexus Flow also reads the local TP-Link Deco client coordinator. This includes online clients without enabled tracker entities. A restored tracker can recover its connection by MAC. No polling or tracker creation is added. If this integration-specific data is unavailable, Nexus Flow uses the Home Assistant entities alone.
+3D Skyline keeps network equipment visible. A client appears only while online with a positive reported upload or download rate. Idle clients and those without rate readings remain in Devices. Zoom for detail and tap for full names. When available, Nexus Flow also reads the local TP-Link Deco client coordinator. This includes online clients without enabled tracker entities. A restored tracker can recover its connection by MAC. No polling or tracker creation is added. If this integration-specific data is unavailable, Nexus Flow uses the Home Assistant entities alone.
 
 ### Inspect a link
 
@@ -99,4 +94,4 @@ If a node subtotal is missing, Nexus Flow falls back to known clients. Check eac
 
 The link chart keeps up to 60 minute samples in memory for the first 256 devices and resets on restart. Peaks are sampled. Rankings use the combined reported rates of online tracked clients. Enable client trackers in your source integration to see names.
 
-**Testing** · Version 0.3.3 was tested with simulated entities on Home Assistant Core 2026.2.3. Live hardware and the iOS companion app still need verification.
+**Testing** · Version 0.3.4 was tested with simulated entities on Home Assistant Core 2026.2.3. Live hardware and the iOS companion app still need verification.
