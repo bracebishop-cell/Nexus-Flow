@@ -27,7 +27,7 @@ let db, call, cat = [],
 const esc = x => String(x ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'),
     fmt = x => x ? x.join(' ') : '—',
     stamp = x => x ? new Date(x * 1000).toLocaleString() : '—'
-const tabs = ['Map', 'Devices', 'Mesh', 'Router', 'Links', 'Analytics', 'Events', 'Settings']
+const tabs = ['Map', 'Devices', 'Mesh', 'Router', 'Links', 'Analytics', 'Events', 'Settings','Setup']
 const keys = ['router', 'internet', 'download', 'upload', 'latency', 'loss', 'cpu', 'memory', 'temperature', 'uptime']
 const titles = ['Gateway connectivity', 'Internet reachability', 'WAN download rate', 'WAN upload rate', 'Latency', 'Packet loss', 'Router CPU', 'Router memory', 'Temperature', 'Uptime']
 
@@ -42,6 +42,7 @@ const navIcons={
     Map:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
     Devices:'M12 17H3V4h16v5 M6 21h6 M9 17v4 M15 11h7v10h-7z',
     Analytics:'M3 20V4 M3 20h18 M6 15l5-6 4 3 6-8',
+    Setup:'M9 2h6v6H9zM2 16h6v6H2zM16 16h6v6h-6zM12 8v4M5 16v-4h14v4',
     Settings:'M4 6h4m4 0h8M4 12h10m4 0h2M4 18h3m4 0h9 M8 4h4v4H8zM14 10h4v4h-4zM7 16h4v4H7z',
     More:'M4 12h1m6 0h1m6 0h1',
     Router:'M3 12h18v8H3zM6 12V5m12 7V5M6 16h1m3 0h1',
@@ -49,13 +50,13 @@ const navIcons={
     Events:'M12 7v5l3 2M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9'
 }
 function navigation(){
-    const secondary=['Links','Router','Mesh','Events']
+    const secondary=['Links','Router','Mesh','Events','Settings']
     const button=n=>{
         const more=n==='More',active=more?secondary.includes(tab):n===tab
         const action=more?'id="moreBtn" aria-expanded="false" aria-controls="moreList" onclick="menuMore()"':'onclick="switchTab(tabs['+tabs.indexOf(n)+'])"'
         return '<button '+action+(active?' class="active" aria-current="page"':'')+'><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(more?3:1.8)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+navIcons[n]+'"/></svg>'+(n==='Map'?'Overview':more&&active?tab:n)+'</button>'
     }
-    $('tabs').innerHTML=['Map','Devices','Analytics'].map(button).join('')+'<div class=more>'+button('More')+'<div hidden id=moreList>'+secondary.map(button).join('')+'</div></div>'+button('Settings')
+    $('tabs').innerHTML=['Map','Devices','Analytics'].map(button).join('')+'<div class=more>'+button('More')+'<div hidden id=moreList>'+secondary.map(button).join('')+'</div></div>'+button('Setup')
 }
 function menuMore(open=$('moreList').hidden){
     $('moreList').hidden=!open
@@ -76,6 +77,7 @@ toggleMotion(moving)
 
 function switchTab(t) {
     if(t!==tab){clearInterval(replayTimer);replayTimer=null;lens=0}
+    if(openId && tab==='Map')closeCard()
     tab = t
     navigation()
     if(t!=='Map') fullView(false)
@@ -83,7 +85,8 @@ function switchTab(t) {
     $('overview').hidden = t !== 'Map';
     $('extra').hidden = t === 'Map'
     if (!db) return
-    if (t === 'Settings') settings()
+    if (t==='Setup')setupPage()
+    else if (t === 'Settings') settings()
     else if (t !== 'Map') other()
 }
 
@@ -100,17 +103,26 @@ function chain(i) {
     return list
 }
 
+let savedView
 function closeCard() {
+    document.body.classList.remove('focused')
+    if(savedView){[scale,yaw,pitch,panX,panY]=savedView;savedView=null}
+    const restore=openId && nodes[chosen]?.role==='client'&&!matches(nodes[chosen])
     openId = '';
     $('drawer').hidden = true
+    if(restore)display()
 }
 
 function inspect(i) {
     if (!nodes[i]) return
+    if(!savedView)savedView=[scale,yaw,pitch,panX,panY]
+    document.body.classList.add('focused')
+    scale=1;pitch=.52;yaw=-.32
     chosen = i;
     openId = nodes[i].id;
     $('drawer').hidden = false;
     showCard(true)
+    $('scene').scrollIntoView({block:'nearest'})
 }
 
 function showCard(resetForm = false) {
@@ -118,6 +130,7 @@ function showCard(resetForm = false) {
     if (!n) return
     $('web').hidden=n.role==='isp'
     $('drawer').lastElementChild.firstElementChild.textContent=n.role==='isp'?'ISP settings':'Edit device mapping'
+    focusPanel(n)
     trafficCard(n)
     $('name').textContent = n.name;
     $('subtitle').textContent = n.entity || n.evidence || 'Assign gateway connectivity in Settings'
@@ -190,6 +203,7 @@ function showCard(resetForm = false) {
     $('go').removeAttribute('href')
     if (n.url) $('go').href = n.url
     $('target').textContent = n.url || 'No management URL configured'
+    if(resetForm) $('drawer').querySelectorAll('details').forEach(el=>el.open=false)
     if (resetForm) {
         $('edit').open = false;
         $('url').value = n.url || '';
@@ -220,7 +234,7 @@ let mediumFilter='', mode=0, parentFilter='', search='', hours=24, eventFilter='
 try{
     const saved=JSON.parse(localStorage.getItem('nf.view')||'{}')
     if(choices.includes(saved.mode))mode=choices.indexOf(saved.mode)
-    if(['Wi-Fi','Ethernet','Unknown','Link issues'].includes(saved.medium))mediumFilter=saved.medium
+    if(['Wi-Fi','Ethernet','Fibre','Unknown','Link issues'].includes(saved.medium))mediumFilter=saved.medium
     if(typeof saved.parent==='string')parentFilter=saved.parent
 }catch{}
 function matches(n){
@@ -275,7 +289,7 @@ function applyView(e){
 function display() {
     const all=db.nodes, nets=all.filter(n=>n.role!=='client'),clients=all.filter(n=>n.role==='client')
     if(parentFilter && parentFilter!=='unassigned'&&!nets.some(n=>n.id===parentFilter))parentFilter=''
-    const active=clients.filter(matches)
+    const active=clients.filter(n=>n.id===openId||matches(n))
     $('filterValue').textContent='Filter · '+filterText()
     const isp=db.metrics.sources.isp
     nodes=nets.concat(active,[{id:'isp',name:isp.name,ip:isp.ip,role:'isp',status:db.metrics.internet,asset:9,
@@ -301,14 +315,14 @@ function display() {
     }
     db.healthScore=score
     if (openId) showCard()
-    if (tab !== 'Settings' && tab !== 'Map' && !(tab==='Analytics' && lens>=5)) other()
+    if (tab !== 'Setup' && tab !== 'Settings' && tab !== 'Map' && !(tab==='Analytics' && lens>=5)) other()
 }
 
 function jump(j) {
     let n = db.nodes[j];
     if (!n) return
-    openId=n.id
     switchTab('Map');
+    openId=n.id
     display();
     reset();
     const index=nodes.findIndex(v=>v.id===n.id)
@@ -326,7 +340,7 @@ const glyphs=[
  'M3 5h13v13H3zM16 10l5-3v10l-5-3',
  'M7 6h10q3 0 4 6l1 6q-2 3-6-3H8q-4 6-6 3l1-6q1-6 4-6M6 11h4m-2-2v4m8-3h.1m2 2h.1',
  'M6 8V3h12v5M6 17H3V8h18v9h-3M6 13h12v8H6zM17 10h1',
- 'M2 11L12 3l10 8M5 9v12h14V9M9 13q3-3 6 0m-3 3h.1'
+ 'M2 11L12 3l10 8M5 9v12h14V9M9 13q3-3 6 0m-3 3h.1','M2 7h20v10H2zM6 11v2m4-2v2m4-2v2m4-2v2','M2 8q10-9 20 0M5 12q7-6 14 0M9 16q3-3 6 0M12 20h.1'
 ]
 function glyph(path){
     return '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="'+path+'"/></svg>'
@@ -533,7 +547,7 @@ function editDevice(id) {
         ['main', 'Main Deco'],
         ['deco', 'Satellite Deco'],
         ['client', 'Client'],
-        ['ignore', 'Hide']
+        ['switch','Switch'],['ap','Access point'],['equipment','Other equipment'],['ignore', 'Hide']
     ], d.role) + '</select></label><label>Uplink<select id=parentId>' + options([
         ['', 'Automatic'],
         ['none', 'Unassigned'], ...db.nodes.filter(x => x.id !== id && x.role !== 'client').map(x => [x.id, x.name])
@@ -565,15 +579,17 @@ function saveDevice(remove) {
     let c = structuredClone(db.cfg),
         id = $('source').value.trim()
     if (id !== 'gateway' && !valid(id) && !c.devices[id]) return alert('Choose an entity from the list.')
+    if(c.devices[id]?.static){switchTab('Setup');setupPage(id);return}
     if (remove) delete c.devices[id]
     else {
-        let opt = {
+        let opt = {...c.devices[id],
             name: $('alias').value.trim(),
             critical: $('critical').checked,health_port:$('healthPort')?.value||'',
             url: $('address').value.trim(),
             role: $('role')?.value || '',
             parent: $('parentId')?.value || ''
         }
+        for(const k of ['asset','up_sensor','down_sensor'])delete opt[k]
         if ($('icon').value !== '') opt.asset = Number($('icon').value)
         for(const [field,input] of [['down_sensor','downSensor'],['up_sensor','upSensor']]){
             const v=$(input)?.value.trim()
@@ -609,7 +625,7 @@ async function save(cfg, revision = db.revision) {
         warn('Saved in Home Assistant');
         return true
     } catch (e) {
-        alert(e.message || String(e));
+        if(tab==="Setup"&&$("buildMsg"))$("buildMsg").textContent=e.message||String(e);else alert(e.message || String(e));
         return false
     } finally {
         busy = false
@@ -627,6 +643,7 @@ async function update() {
         let firstLoad = !db;
         db = r;
         display();
+        if(firstLoad && tab==='Setup')setupPage()
         if (firstLoad && tab === 'Settings') settings();
         warn('Updated ' + new Date().toLocaleTimeString())
     } catch (e) {
@@ -893,6 +910,18 @@ function renderNode(o, i, offline) {
         for (let j = 3; j < 12; j += 2) path(circle(43.5, j), null, '#526474', .55)
         if (cos(yaw) > 0) dot(proj([o[0], o[1] + 7, o[2] + 14]), 1.6, '#16e389')
     } else {
+        if (a===12){
+            solid(0,0,0,67,12,34,dark,'#87a6bf')
+            for(let x=-25;x<=25;x+=7){
+                solid(x,3,17,5,5,1,'#030b14','#54708d')
+                solid(x,9,17,2,1,1,offline?red:aqua)
+            }
+        }
+        if(a===13){
+            solid(0,0,0,43,7,43,'#cedeeb','#8ba5b1')
+            solid(0,7,0,35,2,35,'#eef6ff')
+            solid(0,9,0,10,1,2,offline?red:aqua)
+        }
         if (a === 0) {
             solid(0, 0, 0, 53, 11, 35, dark, '#627689');
             for (let x of [-23, 23]) solid(x, 8, -15, 3, 39, 3, dark, '#657a8c');
@@ -993,6 +1022,7 @@ function frame(now) {
         requestAnimationFrame(frame);
         return
     }
+    if(openId && !$('drawer').hidden && focusFrame()){requestAnimationFrame(frame);return}
     F = Math.min(W / 640, H / 460) * scale
     let P = positions(),
         route = $('drawer').hidden || nodes[chosen]?.id!==openId ? [] : chain(chosen)
@@ -1011,7 +1041,7 @@ function frame(now) {
             hot = rates.some(v => v && v[0] > 10)
         edges.push({i,Q})
         let focus = route.includes(i),
-            col = off(i)||off(u)||nodes[i].health?.grade==='Down' ? red : nodes[i].health?.grade==='Warning' ? '#ffad68' : focus ? '#ffe59a' : nodes[i].inferred ? '#baabff' : nodes[i].medium==='Wi-Fi'?'#87bcff':nodes[i].medium==='Ethernet'?aqua:'#8ba2b8'
+            col = off(i)||off(u)||nodes[i].health?.grade==='Down' ? red : nodes[i].health?.grade==='Warning' ? '#ffad68' : focus ? '#ffe59a' : nodes[i].inferred ? '#baabff' : nodes[i].medium==='Wi-Fi'?'#87bcff':nodes[i].medium==='Fibre'?'#ffca78':nodes[i].medium==='Ethernet'?aqua:'#8ba2b8'
         let load=nodes[i].flow?.load
         if(i===0&&db.metrics.intel.load!=null)load=db.metrics.intel.load
         if(heat&&!focus&&!off(i)&&!off(u)&&!['Warning','Down'].includes(nodes[i].health?.grade))col=load==null?'#8294ab':load>=95?'#ff746a':load>=80?'#ffad68':load>=50?'#ffdc76':'#57e4ca'
@@ -1021,10 +1051,10 @@ function frame(now) {
         if (i===0) ctx.setLineDash([]);
         else if (nodes[i].inferred) ctx.setLineDash([4, 5]);
         else if (nodes[i].medium==='Wi-Fi') ctx.setLineDash([8, 5]);
-        else if (nodes[i].medium!=='Ethernet') ctx.setLineDash([2, 5]);
+        else if (!['Ethernet','Fibre'].includes(nodes[i].medium)) ctx.setLineDash([2, 5]);
         path(Q, null, col, focus ? 3 : heat&&load!=null ? 1.5+Math.min(5,load/20) : hot ? 2.4 : 1.8);
         ctx.setLineDash([])
-        if ((i!==0 && nodes[i].status !== 'Online') || off(i) || off(u)) return
+        if ((nodes[i].role==='client' && nodes[i].status !== 'Online') || off(i) || off(u)) return
         for (let j = 0; j < 2; j++) {
             let rate = rates[j]?.[0];
             if (!(rate > 0)) continue;
@@ -1204,7 +1234,7 @@ function trafficCard(n) {
     }).join('')
     el.innerHTML='<b>'+esc(title)+'</b>'+note+idle+'<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0">'+stats+'</div>'+
         (graph?'<svg viewBox="0 0 260 68" width="100%" style="background:#071421;border-radius:8px" aria-label="Sampled Mbps over the last hour">'+graph+'</svg><small>60 min ago <span style="float:right">Now</span></small>':'<small>Waiting for traffic samples</small>')+
-        (f.load!=null?'<p style="color:'+(f.load>=80?'#ffbb76':'inherit')+'">'+f.load+'% of negotiated rate'+(f.load>=80?' · High load':'')+'</p>':'')+
-        (n.role==='client'?'':'<p>'+f.tracked+' tracked downstream clients</p>')+
+        (f.load!=null?'<p style="color:'+(f.load>=80?'#ffbb76':'inherit')+'">'+f.load+(n.cable?.speed?'% of configured capacity':'% of negotiated rate')+(f.load>=80?' · High load':'')+'</p>':'')+
+        (n.role==='client'?'':'<p>'+f.tracked+' tracked downstream client'+(f.tracked===1?'':'s')+'</p>')+
         (top?'<small>Most active tracked clients · both directions</small>'+top:'')
 }

@@ -6,7 +6,7 @@ Update Nexus Flow through HACS, restart Home Assistant and refresh the dashboard
 
 | View | What to do |
 | --- | --- |
-| Overview | Select a device to dim unrelated paths. Select an upstream node to keep its descendants visible. Filter → Traffic heatmap changes line width and colour using known capacity. Grey indicates missing utilisation. Warnings, selection and outages take priority. |
+| Overview | Tap a device to isolate its model. Open Mesh to inspect dependencies. Filter → Traffic heatmap changes line width and colour using known capacity. Grey indicates missing utilisation. Warnings, selection and outages take priority. |
 | Analytics → Now | Expand the health score, inspect possible causes or tap an affected path. A failed upstream node lists devices that might depend on it. Inferred connections can overstate impact. |
 | ISP | Review sampled availability, latency, loss, jitter, outage durations and power readings at outage onset. A failed internet check can also mean local equipment or the check itself failed. |
 | Traffic | Rank online clients by combined upload and download. Client rates can include local traffic. Compare with WAN saturation and optional flow exports. |

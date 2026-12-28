@@ -21,6 +21,10 @@
 
 *Skyline view with simulated devices and readings. The dashboard runs locally inside Home Assistant.*
 
+## [Build your network](docs/network-setup.md)
+
+Use **Setup** to add switches, third-party access points and other equipment. Record cable endpoints, capacity and addresses. Tap any device on Overview to inspect it in isolation, compare source reports and review its local path measurements. Per-device ICMP checks are optional and off by default.
+
 ## [Network intelligence](docs/analytics.md)
 
 **Analytics → Now** explains the health score and highlights likely causes of network trouble. Check ISP trends, client traffic, mesh links and service health. Replay a roaming event or place devices on a floor plan. Start in **Analytics → Sources** to configure WAN speeds and optional sensors. A separate opt-in NetFlow v5 receiver adds local and external traffic estimates.
@@ -31,7 +35,7 @@ Open **More → Links** to find weak Wi-Fi, port errors, drops and link changes.
 
 ## Follow a connection
 
-If the living room TV starts buffering, select it on the map. Its highlighted path shows which Deco serves it and how that node connects to the gateway. Check the signal and traffic readings, then compare them with the router's WAN rates and internet reachability.
+If the living room TV starts buffering, select it on the map. Its focus view shows which Deco serves it and how that node connects to the gateway. Check the signal and traffic readings, then compare them with the router's WAN rates and internet reachability.
 
 ## Quick start
 
@@ -39,7 +43,7 @@ You need a Home Assistant administrator account and existing network entities. N
 
 1. **Install** from [Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration) or [HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration). This is a custom repository. If asked, select **Integration** and restart Home Assistant.
 2. **[Add Nexus Flow](https://my.home-assistant.io/redirect/config_flow_start/?domain=nexus_flow)** under Settings → Devices & services. Refresh your browser and open Nexus Flow in the sidebar.
-3. **Map your sensors** in Nexus Flow → Settings. Review the detected sources. Leave automatically matched fields empty or choose specific entities and save monitoring.
+3. **Map your sensors** in Nexus Flow → More → Settings. Review the detected sources. Leave automatically matched fields empty or choose specific entities and save monitoring.
 4. **Review the map.** Check the main Deco and satellite uplinks. Leave client uplinks on Automatic to follow roaming.
 
 <details>
@@ -66,7 +70,8 @@ For manual installation, extract the [latest release source ZIP](https://github.
 | More → Router | Compare WAN rates, CPU, memory, temperature and uptime. |
 | Analytics | Inspect health, ISP reports, traffic, mesh, services, replay and floor plans. |
 | More → Events | Review the latest 150 device discoveries, status transitions and uplink changes. |
-| Settings | Save shared mappings, icons, device names, management URLs and alert preferences. |
+| Setup | Manage equipment, client wiring, port assignments and optional ping checks. |
+| More → Settings | Save shared mappings, icons, device names, management URLs and alert preferences. |
 
 ## Reading the map
 
@@ -85,7 +90,7 @@ Read the [configuration guide](docs/setup.md) or [troubleshooting notes](docs/tr
 
 Select the globe for WAN rates, the current address and its source. Nexus Flow looks for a unique address on the active MikroTik WAN interface. When no matching address is available it can use the public address already reported by MikroTik Cloud. The two addresses can differ behind NAT. The dashboard does not send the address to a lookup service.
 
-In **Settings → Internet provider**, enter an ISP display name and an optional WAN IP. Clear the address and save to resume automatic detection. The name defaults to ISP. These settings only affect the dashboard.
+In **More → Settings → Internet provider**, enter an ISP display name and an optional WAN IP. Clear the address and save to resume automatic detection. The name defaults to ISP. These settings only affect the dashboard.
 
 ### Choose which clients appear
 

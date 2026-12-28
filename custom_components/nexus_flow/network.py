@@ -5,9 +5,11 @@ import re
 from urllib.parse import urlsplit
 
 from .traffic import calculate
+from . import hive
 from .sources import enrich, mac_key, resolve
 
 SOURCES = {
+    "manual",
     "routeros_local",
     "mikrotik_extended",
     "mikrotik_router",
@@ -89,7 +91,8 @@ def metric(rec, rate=False):
     return [round(n, 3), unit]
 
 
-def build(records, cfg, hosts=None):
+def build(records, cfg, hosts=None, now=0):
+    records = hive.prepare(records, cfg)
     records, mappings, report, ctx = resolve(records, cfg)
     byid = {r["id"]: r for r in records}
     overrides = cfg.get("devices", {})
@@ -142,10 +145,12 @@ def build(records, cfg, hosts=None):
         "last": router.get("last", ""),
     }
     devices = [gateway]
-    seen = {}
+    gateway["mac"] = overrides.get("gateway", {}).get("mac", "")
+    seen = {mac_key(gateway["mac"]): gateway}
     for r in sorted(
         records,
         key=lambda x: (
+            x["source"] != "manual",
             "deco" not in x["source"],
             x["id"] not in overrides,
             not x["id"].startswith("device_tracker."),
@@ -161,6 +166,16 @@ def build(records, cfg, hosts=None):
         auto = source in SOURCES and (
             key.startswith("device_tracker.") or r.get("virtual")
         )
+        # Import network-presence trackers from other vendors, excluding GPS-only devices.
+        if (
+            key.startswith("device_tracker.")
+            and (
+                a.get("source_type") == "router"
+                or a.get("tracking_type") == "connection"
+            )
+            and hive.address(r)
+        ):
+            auto = True
         node = deco and (
             any(
                 k in a
@@ -194,6 +209,7 @@ def build(records, cfg, hosts=None):
             "mac", ""
         )
         ip = first(a, "ip", "ip_address", "address", "ip-address")
+        mac = overrides.get(key, {}).get("mac") or mac
         ident = mac_key(mac)
         if len(ident) == 12 and ident in seen:
             d = seen[ident]
@@ -333,7 +349,7 @@ def build(records, cfg, hosts=None):
         if not url_ok(d["url"]):
             d["url"] = ""
     devices = [d for d in devices if d["role"] != "ignore"]
-    network = {d["id"]: d for d in devices if d["role"] in ("router", "main", "deco")}
+    network = {d["id"]: d for d in devices if d["role"] != "client"}
     aliases = {}
     for key, d in network.items():
         for field in ("entity", "name", "mac", "ip"):
@@ -402,5 +418,16 @@ def build(records, cfg, hosts=None):
             d["router_signal"] = host["signal"]
         if host.get("ccq") is not None:
             d["ccq"] = host["ccq"]
+    hive.fuse(devices, records, hosts or {}, overrides, now, online, metric)
+    for d in devices:
+        visited = {d["id"]}
+        parent = d["parent"]
+        while parent:
+            if parent in visited or parent not in network:
+                d["parent"] = ""
+                d["evidence"] = "Conflicting uplink"
+                break
+            visited.add(parent)
+            parent = network[parent]["parent"]
     calculate(devices, metrics, overrides, byid, metric)
     return devices, metrics

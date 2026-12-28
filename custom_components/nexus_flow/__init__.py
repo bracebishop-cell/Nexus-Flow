@@ -1,7 +1,7 @@
 """Nexus Flow admin dashboard."""
 
 import asyncio
-from . import insights, flows
+from . import insights, flows, probes
 import aiooui
 from homeassistant.util import dt as dt_util
 from . import router, discovery, profiles
@@ -26,7 +26,7 @@ from homeassistant.helpers.storage import Store
 
 from .sources import live_clients, wan_address
 from .traffic import LinkHistory
-from .network import build, url_ok
+from .network import build, url_ok, metric
 
 DOMAIN = "nexus_flow"
 BASE = "/nexus_flow_static"
@@ -45,12 +45,31 @@ KEYS = (
 DEVICE = vol.Schema(
     {
         vol.Optional("name"): vol.All(str, vol.Length(max=90)),
-        vol.Optional("role"): vol.In(["", "main", "deco", "client", "ignore"]),
+        vol.Optional("role"): vol.In(
+            ["", "main", "deco", "client", "ignore", "switch", "ap", "equipment"]
+        ),
         vol.Optional("parent"): str,
         vol.Optional("asset"): vol.All(int, vol.Range(min=0, max=11)),
         vol.Optional("url"): str,
         vol.Optional("critical"): bool,
         vol.Optional("health_port"): str,
+        vol.Optional("static"): bool,
+        vol.Optional("ping"): bool,
+        vol.Optional("speed"): vol.All(int, vol.Range(min=1, max=1000000)),
+        vol.Optional("link"): vol.In(["Ethernet", "Wi-Fi", "Fibre", ""]),
+        **{
+            vol.Optional(k): vol.All(str, vol.Length(max=255))
+            for k in (
+                "ip",
+                "mac",
+                "port_in",
+                "port_out",
+                "cable",
+                "latency_sensor",
+                "loss_sensor",
+                "tracker",
+            )
+        },
         vol.Optional("down_sensor"): str,
         vol.Optional("up_sensor"): str,
     }
@@ -114,6 +133,7 @@ def records(hass):
                 "entry": (ent.config_entry_id or "") if ent else "",
                 "device_name": (dev.name_by_user or dev.name) if dev else "",
                 "last": int(st.last_changed.timestamp()),
+                "reported": int(st.last_reported.timestamp()),
                 "model": dev.model if dev else "",
                 "mac": next((v for k, v in dev.connections if k == "mac"), "")
                 if dev and key.startswith("device_tracker.")
@@ -139,6 +159,8 @@ class Monitor:
         self.router_state = "Disabled"
         self.polling = False
         self.services = {}
+        self.probes = probes.Probes()
+        self.table_time = 0
         self.collector = None
         self.insight = {}
         self.registry = {}
@@ -152,6 +174,7 @@ class Monitor:
             self.tables = await self.hass.async_add_executor_job(
                 router.fetch, self.options
             )
+            self.table_time = int(time())
             self.router_state = "Connected"
         except Exception:
             self.tables = {}
@@ -164,6 +187,8 @@ class Monitor:
         cfg = self.data["cfg"]
         now = int(time())
         hosts = router.normalize(self.tables)
+        for h in hosts.values():
+            h["observed"] = self.table_time
         router.append_hosts(rows, hosts)
         book = self.data.setdefault("profiles", {})
         # Carry user assignments to a replacement tracker only for a matching MAC.
@@ -187,12 +212,13 @@ class Monitor:
             ):
                 overrides.setdefault(row["id"], overrides[prev])
         effective = dict(cfg, devices=overrides)
-        nodes, metrics = build(rows, effective, hosts)
+        nodes, metrics = build(rows, effective, hosts, now)
         if now - self.last_discovery >= 30:
             self.registry = discovery.registry_info(dr.async_get(self.hass))
             self.services = discovery.cached_services(self.hass)
             self.last_discovery = now
         self.health.assess(nodes, metrics, effective, rows, self.tables, now, commit)
+        self.probes.attach(nodes, overrides, rows, now, metric)
         metrics["archive"] = profiles.identify(
             nodes,
             rows,
@@ -429,6 +455,11 @@ async def save(hass, connection, msg):
             msg["id"], "invalid_url", "Use HTTP or HTTPS without embedded credentials."
         )
         return
+    try:
+        probes.validate(cfg, app.capture()["nodes"])
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid_network", str(err))
+        return
     app.data["cfg"] = cfg
     app.data["revision"] += 1
     app.pending.clear()
@@ -462,13 +493,21 @@ async def async_setup_entry(hass, entry):
         "samples": [],
     }
     hass.data[DOMAIN] = app
+
+    async def run_probes(unused=None):
+        await app.probes.run(app.data["cfg"].get("devices", {}))
+
+    entry.async_on_unload(
+        async_track_time_interval(hass, run_probes, timedelta(seconds=60))
+    )
+    entry.async_create_background_task(hass, run_probes(), "Network path measurements")
     await panel_custom.async_register_panel(
         hass,
         "nexus-flow",
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=070",
+        module_url=BASE + "/panel.js?v=080",
         require_admin=True,
     )
     if entry.options.get("collect"):

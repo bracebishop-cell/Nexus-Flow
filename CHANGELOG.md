@@ -1,5 +1,9 @@
 # Release notes
 
+## [0.8.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.8.0)
+
+Add [network setup](docs/network-setup.md), static equipment, port and cable mapping, individual path monitoring, source comparison and isolated device focus.
+
 ## [0.7.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.7.0)
 
 Add [network intelligence](docs/analytics.md), health explanations, historical replay, heatmaps, service monitoring, a floor plan and optional local NetFlow v5 analytics.

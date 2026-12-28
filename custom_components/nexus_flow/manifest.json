@@ -1,7 +1,7 @@
 {
   "domain": "nexus_flow",
   "name": "Nexus Flow",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "config_flow": true,
   "dependencies": [
     "frontend",
@@ -15,7 +15,7 @@
   "codeowners": [
     "@bracebishop-cell"
   ],
-  "requirements": ["aiooui==0.1.9", "librouteros==3.2.0"],
+  "requirements": ["aiooui==0.1.9", "librouteros==3.2.0","icmplib==3.0"],
   "documentation": "https://github.com/bracebishop-cell/Nexus-Flow#readme",
   "issue_tracker": "https://github.com/bracebishop-cell/Nexus-Flow/issues"
 }

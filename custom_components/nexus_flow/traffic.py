@@ -29,7 +29,7 @@ def calculate(nodes, metrics, overrides, records, metric):
             x for x in clients if x["status"] == "Online" and any(x["flow"]["rates"])
         ]
         for branch in branches:
-            if branch["status"] == "Online":
+            if branch["status"] != "Offline":
                 top.extend(lookup[i] for i in branch["flow"]["top"])
 
         def volume(x):
@@ -37,7 +37,7 @@ def calculate(nodes, metrics, overrides, records, metric):
 
         ranked = sorted(top, key=volume, reverse=True)
         count = sum(x["status"] == "Online" for x in clients)
-        count += sum(x["flow"]["tracked"] for x in branches if x["status"] == "Online")
+        count += sum(x["flow"]["tracked"] for x in branches)
         expected = n.get("reported_clients", [None])[0]
         flow = n["flow"] = dict(
             rates=[],
@@ -52,7 +52,9 @@ def calculate(nodes, metrics, overrides, records, metric):
                 value = metrics[("download", "upload")[j]]
                 if value:
                     source = "WAN sensor"
-            elif not online or parent.get("status") == "Offline":
+            elif (not online and (client or n["status"] == "Offline")) or parent.get(
+                "status"
+            ) == "Offline":
                 source = (
                     "Offline"
                     if "Offline" in (n["status"], parent.get("status"))
@@ -64,6 +66,10 @@ def calculate(nodes, metrics, overrides, records, metric):
             elif client:
                 value = n["rates"][j]
                 source = n.get("rate_source", "Client sensor") if value else source
+                if value and n.get("hive", {}).get(("down", "up")[j], {}).get(
+                    "source", ""
+                ).startswith("sensor."):
+                    source = "MikroTik client"
                 if value is None and n.get("router_rates"):
                     value = n["router_rates"][j]
                     if value:

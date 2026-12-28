@@ -40,6 +40,10 @@ def classify(*texts):
 
 def medium(n, host):
     link = str(n.get("link", "")).lower()
+    if link == "fibre":
+        return "Fibre"
+    if link == "ethernet":
+        return "Ethernet"
     if re.search(r"wi-?fi|wireless|ghz|wlan|band[256]", link) or host.get("wifi"):
         return "Wi-Fi"
     if re.match(r"^(ethernet|wired|ether\d+|sfp\d*)$", link):
@@ -151,7 +155,12 @@ def identify(
         )
         n["model"] = n.get("model") or info.get("model") or ""
         n["firmware"] = n.get("firmware") or info.get("firmware") or ""
-        hostname = h.get("hostname") or a.get("host_name") or a.get("hostname")
+        hostname = (
+            n.get("hostname")
+            or h.get("hostname")
+            or a.get("host_name")
+            or a.get("hostname")
+        )
         n["hostname"] = hostname
         n["discovery"] = a.get("source") or n.get("provider")
         n["services"] = services.get(n["ip"], []) if n["status"] == "Online" else []

@@ -1,0 +1,29 @@
+# Build your network
+
+**Setup** edits the shared network in Home Assistant. **Overview** displays the saved result. The editor changes the dashboard only. It never reconfigures an address, switch port or access point on your equipment.
+
+## Example
+
+1. Open **Setup → + Equipment**. Name the switch, choose Switch, select the gateway and enter the upstream port, such as ether3. Enter the switch port used for this cable, such as 1. Add a label and capacity in Mbps if known. Save.
+2. Add a second device as **Access point**. Select the switch as its upstream device. For example, use port 4 on the switch, LAN on the access point and Cat6 as the cable description.
+3. Select an existing client. For a stationary wireless camera, select the access point and Wi-Fi. Leave port and cable fields empty. For a wired client select Ethernet or Fibre and enter both ends. Leave roaming clients on Automatic to follow reported associations.
+4. Return to Overview. Tap a device to isolate its 3D model. Drag to rotate, use the wheel or pinch to zoom, and open device information, source conflicts or history. Follow a connection by selecting another device along the path. Close returns to the network.
+
+The schedule shows each incoming link. Edit the downstream device to change that link. Ports are free-text labels, unique per device. Use consistent spelling. An equipment name is sufficient for an unmanaged switch. Optional fields include a management URL, fixed IPv4, MAC, tracker, capacity, traffic sensors and dedicated router health interface. Blank fields use available evidence. A static node may show Unknown while still displaying estimates from its children. Assigning a port label does not provide a counter reading.
+
+One upstream path per node is supported. Cycles and conflicting port assignments are rejected. Parallel cables, redundant links and VLAN topology are outside this model. Reassign children before deleting a static parent. Reset overrides to restore automatic handling for a discovered node. Use **More → Settings** for WAN, advanced mappings and alerts.
+
+## Source decisions
+
+The Hive module considers individual fields from matching Home Assistant trackers, the Deco coordinator, MikroTik Extended client sensors and the optional RouterOS reader. Other integrations can contribute through a matching MAC or an explicitly mapped presence entity. Network trackers reporting a MAC and router or connection tracking can also appear independently. Matching names or IPs alone never merge clients.
+
+Explicit identity and wiring overrides win. For competing telemetry, the engine scores the source for the field and subtracts a point per 15 seconds of report age, up to 90. Home Assistant report times reflect what Home Assistant received. A provider can still report cached information. Restored tracker snapshots are excluded from comparisons. A single old report can remain the only available evidence. Inspect **Sources and conflicts** for the selected values, timestamps and disagreements. Prefer automatic addressing for changing DHCP leases. Use fixed assignments for managed infrastructure.
+
+## Measure one device
+
+The gateway's WAN latency and loss describe the internet path. Local paths require their own measurements. Under **Setup → device → Path monitoring** choose one or both options.
+
+- Map numeric Home Assistant sensors reporting milliseconds and percent. Confirm the sensors measure the intended endpoint.
+- Enter a private IPv4 address you control, reserve it for this device and enable ping. The receiver uses that fixed address until you change or disable it. The integration sends three ICMP echo requests approximately every minute from Home Assistant. Allow up to two minutes after saving for the first reading. Checks start disabled and support 48 selected addresses with four concurrent tests. The address guard accepts RFC 1918 addresses except those ending in .0 or .255. No subnet sweeps are performed.
+
+The newest usable result wins per metric. Native ping results expire after 150 seconds. Loss is measured over the latest three requests, so one missed reply is 33.3%. No replies means no measured latency. A sleeping client or firewall may suppress replies. A socket permission error produces an unavailable measurement. Use mapped sensors if your Home Assistant host cannot send ICMP. A ping measures the whole path, including intermediate switches and wireless hops. Use interface counters and radio readings to narrow down the cause.

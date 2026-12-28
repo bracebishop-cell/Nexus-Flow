@@ -1,0 +1,199 @@
+"""Bounded, administrator-selected local ICMP measurements."""
+
+import asyncio
+from time import time
+from ipaddress import IPv4Address, IPv4Network
+from .sources import mac_key
+
+
+def local(ip):
+    try:
+        v = IPv4Address(ip)
+    except ValueError:
+        return False
+    return any(
+        v in IPv4Network(c) for c in ("10.0.0.0/8", "192.168.0.0/16", "172.16.0.0/12")
+    ) and int(v) % 256 not in (0, 255)
+
+
+def validate(cfg, nodes):
+    opts = cfg.get("devices", {})
+    roles = {n["id"]: n["role"] for n in nodes}
+    parents = {n["id"]: n["parent"] for n in nodes}
+    ports = set()
+    targets = set()
+    macs = {}
+    for node in nodes:
+        key = node["id"]
+        if key.startswith("static.") and key not in opts:
+            continue
+        value = mac_key(opts.get(key, {}).get("mac") or node.get("mac"))
+        if value:
+            if value in macs and key != macs[value]:
+                raise ValueError("That MAC address is already assigned.")
+            macs[value] = key
+    for k, v in opts.items():
+        if v.get("static") and (
+            not k.startswith("static.")
+            or not v.get("name", "").strip()
+            or v.get("role") not in ("switch", "ap", "equipment")
+        ):
+            raise ValueError("Give each static device a name and equipment type.")
+        if v.get("role"):
+            roles[k] = v["role"]
+        if v.get("mac") and not mac_key(v["mac"]):
+            raise ValueError("Enter a valid MAC address.")
+        if v.get("mac"):
+            m = mac_key(v["mac"])
+            if m in macs and macs[m] != k:
+                raise ValueError(
+                    "Another device uses this MAC. Edit its existing entry instead."
+                )
+            macs[m] = k
+        if v.get("link") == "Wi-Fi" and any(
+            v.get(i) for i in ("port_in", "port_out", "cable")
+        ):
+            raise ValueError("Clear physical ports for a Wi-Fi connection.")
+        if v.get("ip"):
+            IPv4Address(v["ip"])
+        if v.get("ping"):
+            if not local(v.get("ip")):
+                raise ValueError("Ping needs a fixed private IPv4 address.")
+            if v["ip"] in targets:
+                raise ValueError("This ping target is already assigned.")
+            targets.add(v["ip"])
+        if v.get("parent"):
+            parents[k] = v["parent"]
+    if len(targets) > 48:
+        raise ValueError("Select up to 48 ping targets.")
+    for k, v in opts.items():
+        parent = v.get("parent")
+        if parent and parent != "none" and roles.get(parent) in ("client", "ignore"):
+            raise ValueError("Choose network equipment as the uplink.")
+        if v.get("port_out") and parent in ("", None, "none"):
+            raise ValueError("Select the upstream device before assigning a port.")
+        for node, label in [(k, v.get("port_in")), (parent, v.get("port_out"))]:
+            if not label:
+                continue
+            token = (node, label.strip().casefold())
+            if token in ports:
+                raise ValueError(f"Port {label} is already in use on this device.")
+            ports.add(token)
+        seen = set()
+        while k and k != "none":
+            if k in seen:
+                raise ValueError("That connection would create a loop.")
+            seen.add(k)
+            k = parents.get(k)
+
+
+class Probes:
+    def __init__(self):
+        self.results = {}
+        self.busy = False
+
+    async def run(self, opts):
+        if self.busy:
+            return
+        self.busy = True
+        try:
+            from icmplib import async_ping, SocketPermissionError, ICMPLibError
+
+            pool = asyncio.Semaphore(4)
+
+            async def read(k, ip):
+                async with pool:
+                    try:
+                        async with asyncio.timeout(6):
+                            try:
+                                r = await async_ping(
+                                    ip,
+                                    count=3,
+                                    interval=0.35,
+                                    timeout=1,
+                                    privileged=False,
+                                )
+                            except SocketPermissionError:
+                                r = await async_ping(
+                                    ip,
+                                    count=3,
+                                    interval=0.35,
+                                    timeout=1,
+                                    privileged=True,
+                                )
+                        if not r.packets_sent:
+                            raise OSError()
+                        info = dict(
+                            loss=round(
+                                100 * (1 - r.packets_received / r.packets_sent), 1
+                            ),
+                            latency=round(r.avg_rtt, 2) if r.packets_received else None,
+                        )
+                    except (ICMPLibError, OSError, TimeoutError):
+                        info = {"error": "ICMP unavailable on this host"}
+                    self.results[k] = dict(info, ip=ip, ts=int(time()))
+
+            targets = [
+                (k, o["ip"])
+                for k, o in opts.items()
+                if o.get("ping") and local(o.get("ip"))
+            ][:48]
+            self.results = {
+                k: v for k, v in self.results.items() if (k, v["ip"]) in targets
+            }
+            await asyncio.gather(*(read(k, ip) for k, ip in targets))
+        finally:
+            self.busy = False
+
+    def attach(self, nodes, opts, rows, now, metric):
+        lookup = {r["id"]: r for r in rows}
+        for n in nodes:
+            o = opts.get(n["id"], {})
+            result = self.results.get(n["id"], {})
+            p = {}
+            if o.get("ping"):
+                if result.get("ip") == o.get("ip") and now - result.get("ts", 0) < 150:
+                    p = dict(result)
+                else:
+                    p["error"] = "Waiting for ICMP"
+            for k, unit in (("latency", "ms"), ("loss", "%")):
+                sensor = o.get(k + "_sensor")
+                r = lookup.get(sensor)
+                pair = metric(r)
+                if (
+                    pair
+                    and not r["a"].get("restored")
+                    and pair[1] == unit
+                    and (k != "loss" or pair[0] <= 100)
+                    and (not p.get("ts") or (r.get("reported") or 0) > p["ts"])
+                ):
+                    p[k] = pair[0]
+                    p[k + "_source"] = sensor
+                elif p.get(k) is not None:
+                    p[k + "_source"] = "ICMP"
+                elif sensor:
+                    p[k + "_source"] = "Check sensor or unit"
+            if p.get("latency") is not None and p.get("loss") is not None:
+                p.pop("error", None)
+            n["probe"] = p
+            health = n["health"]
+            for k, unit, limit in (("latency", "ms", 100), ("loss", "%", 2)):
+                if p.get(k) is None:
+                    continue
+                health["data"].append(f"HA path {k} {p[k]} {unit}")
+                if p[k] > limit:
+                    health["issues"].append(
+                        "No ICMP replies"
+                        if k == "loss" and p[k] == 100 and p[k + "_source"] == "ICMP"
+                        else "High device " + k
+                    )
+                    if health["grade"] in ("OK", "Unknown"):
+                        health["grade"] = "Warning"
+                elif health["grade"] == "Unknown":
+                    health["grade"] = "OK"
+            if (
+                n["status"] == "Unknown"
+                and p.get("latency_source") == "ICMP"
+                and p.get("latency") is not None
+            ):
+                n["status"] = "Online"

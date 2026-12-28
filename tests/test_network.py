@@ -698,3 +698,130 @@ class InsightsTests(unittest.TestCase):
         self.assertEqual(c.report()["totals"]["LAN"], 1000)
         self.assertEqual(c.report()["hints"]["10.0.0.2"], ["RTSP video"])
         self.assertNotIn("192.0.2.3", json.dumps(c.report()))
+
+
+class NetworkSetupTests(unittest.TestCase):
+    def setUp(self):
+        self.phone = row("phone", "02:11:22:33:44:55", down_kilobytes_per_s=125)
+        self.opts = {
+            "static.sw": dict(
+                name="Switch",
+                static=True,
+                role="switch",
+                parent="gateway",
+                port_out="ether2",
+                port_in="1",
+                speed=1000,
+            ),
+            "static.ap": dict(
+                name="AP",
+                static=True,
+                role="ap",
+                parent="static.sw",
+                port_out="2",
+                link="Ethernet",
+            ),
+            self.phone["id"]: dict(parent="static.ap", link="Wi-Fi"),
+        }
+        self.cfg = {"devices": self.opts}
+
+    def test_static_tree(self):
+        from nf_test.probes import validate
+
+        nodes, _ = build([self.phone], self.cfg)
+        validate(self.cfg, nodes)
+        idx = {n["id"]: n for n in nodes}
+        sw = idx["static.sw"]
+        self.assertEqual(sw["flow"]["tracked"], 1)
+        self.assertEqual(sw["flow"]["rates"][0][0], 1)
+        self.assertEqual(sw["flow"]["load"], 0.1)
+        self.assertEqual(idx[self.phone["id"]]["parent"], "static.ap")
+        self.assertEqual(sw["status"], "Unknown")
+
+    def test_conflicts(self):
+        from nf_test.probes import validate
+
+        nodes, _ = build([self.phone], self.cfg)
+        for value in [
+            dict(port_in="2"),
+            dict(parent="static.ap"),
+            dict(mac=self.phone["a"]["mac"]),
+            dict(ip="8.8.8.8", ping=True),
+        ]:
+            cfg = {
+                "devices": {
+                    **self.opts,
+                    "static.sw": {**self.opts["static.sw"], **value},
+                }
+            }
+            with self.assertRaises(ValueError):
+                validate(cfg, nodes)
+
+    def test_freshness(self):
+        self.phone["reported"] = 1000
+        self.phone["state"] = "not_home"
+        newer = row("other", "02-11-22-33-44-55", ip_address="192.0.2.9")
+        newer.update(source="another_platform", reported=1600)
+        nodes, _ = build([self.phone, newer], {}, now=1600)
+        self.assertEqual(len(nodes), 2)
+        self.assertEqual(nodes[1]["status"], "Online")
+        self.assertEqual(nodes[1]["hive"]["status"]["other"][0][1], "Offline")
+        newer["a"]["restored"] = True
+        self.assertEqual(
+            build([self.phone, newer], {}, now=1600)[0][1]["status"], "Offline"
+        )
+
+    def test_static_sensor(self):
+        from nf_test.probes import Probes
+
+        opt = self.opts["static.sw"]
+        opt.update(latency_sensor="sensor.delay", loss_sensor="sensor.loss")
+        rows = [
+            dict(
+                id="sensor.delay",
+                source="ping",
+                state="12",
+                a={"unit_of_measurement": "ms"},
+            ),
+            dict(
+                id="sensor.loss",
+                source="ping",
+                state="0",
+                a={"unit_of_measurement": "%"},
+            ),
+        ]
+        nodes, metrics = build(rows, self.cfg)
+        Health().assess(nodes, metrics, self.cfg, rows, {}, 1000, True)
+        Probes().attach(nodes, self.opts, rows, 1000, metric)
+        n = next(x for x in nodes if x["id"] == "static.sw")
+        self.assertEqual(n["probe"]["latency"], 12)
+        self.assertEqual(n["probe"]["loss"], 0)
+        self.assertEqual(n["health"]["grade"], "OK")
+
+    def test_ping_outcomes(self):
+        import asyncio
+        from unittest.mock import AsyncMock, patch
+        from nf_test.probes import Probes
+
+        stub = types.ModuleType("icmplib")
+        stub.ICMPLibError = OSError
+        stub.SocketPermissionError = PermissionError
+        opt = self.opts["static.sw"]
+        opt.update(ping=True, ip="192.168.1.5")
+        probes = Probes()
+        with patch.dict(sys.modules, {"icmplib": stub}):
+            for count, loss in [(3, 0), (2, 33.3), (0, 100)]:
+                stub.async_ping = AsyncMock(
+                    return_value=types.SimpleNamespace(
+                        packets_received=count, packets_sent=3, avg_rtt=8.7
+                    )
+                )
+                asyncio.run(probes.run(self.opts))
+                sample = probes.results["static.sw"]
+                self.assertEqual(sample["loss"], loss)
+                self.assertEqual(sample["latency"], 8.7 if count else None)
+                self.assertEqual(stub.async_ping.await_count, 1)
+            stub.async_ping = AsyncMock(side_effect=PermissionError())
+            asyncio.run(probes.run(self.opts))
+            self.assertNotIn("loss", probes.results["static.sw"])
+            self.assertIn("error", probes.results["static.sw"])
