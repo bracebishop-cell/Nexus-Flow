@@ -91,7 +91,7 @@ def metric(rec, rate=False):
     return [round(n, 3), unit]
 
 
-def build(records, cfg, hosts=None, now=0):
+def build(records, cfg, hosts=None, now=0, tables=None):
     records = hive.prepare(records, cfg)
     records, mappings, report, ctx = resolve(records, cfg)
     byid = {r["id"]: r for r in records}
@@ -429,5 +429,37 @@ def build(records, cfg, hosts=None, now=0):
                 break
             visited.add(parent)
             parent = network[parent]["parent"]
+    from .health import interfaces
+
+    ports, aliases = interfaces(records, tables or {})
+    for n in devices:
+        opt = overrides.get(n["id"], overrides.get(n.get("also"), {}))
+        observed = (hosts or {}).get(mac_key(n.get("mac")), {}).get("bridge_port")
+        if observed:
+            n["observed_port"] = observed
+        if n["role"] == "router":
+            key = report.get("wan")
+            port = ports.get(aliases.get(key, key), {})
+            for field, direction in (("download", "rx"), ("upload", "tx")):
+                if (
+                    metrics[field] is None
+                    and not cfg.get("map", {}).get(field)
+                    and port.get(direction + "_rate")
+                ):
+                    metrics[field] = port[direction + "_rate"]
+            continue
+        # A learned bridge MAC can be several hops away. Require an explicit
+        # direct cable or a dedicated interface before using aggregate rates.
+        key = opt.get("health_port") or (
+            opt.get("port_out")
+            if opt.get("parent") == "gateway" and n["parent"] == "gateway"
+            else None
+        )
+        name = aliases.get(key, key)
+        if name in ports and n["role"] != "client":
+            n["dedicated"] = name
+            n["port_rates"] = [
+                ports[name].get(direction + "_rate") for direction in ("tx", "rx")
+            ]
     calculate(devices, metrics, overrides, byid, metric)
     return devices, metrics

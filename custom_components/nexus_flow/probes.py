@@ -146,7 +146,36 @@ class Probes:
             self.busy = False
 
     def attach(self, nodes, opts, rows, now, metric):
+        from collections import Counter
+
         lookup = {r["id"]: r for r in rows}
+        counts = Counter(n.get("ip") for n in nodes)
+        automatic = {}
+        for row in rows:
+            ip = row.get("ping_host")
+            field = {"round_trip_time_avg": "latency", "loss": "loss"}.get(
+                row.get("ping_key")
+            )
+            if (
+                row.get("source") != "ping"
+                or not field
+                or not ip
+                or counts[ip] != 1
+                or not local(ip)
+                or row["a"].get("restored")
+                or not 0 <= now - (row.get("reported") or 0) < 150
+            ):
+                continue
+            pair = metric(row)
+            if (
+                not pair
+                or pair[1] != ("ms" if field == "latency" else "%")
+                or (field == "loss" and pair[0] > 100)
+            ):
+                continue
+            old = automatic.get((ip, field))
+            if not old or old["reported"] < row["reported"]:
+                automatic[ip, field] = row
         for n in nodes:
             o = opts.get(n["id"], {})
             result = self.results.get(n["id"], {})
@@ -157,7 +186,9 @@ class Probes:
                 else:
                     p["error"] = "Waiting for ICMP"
             for k, unit in (("latency", "ms"), ("loss", "%")):
-                sensor = o.get(k + "_sensor")
+                sensor = o.get(k + "_sensor") or automatic.get(
+                    (n.get("ip"), k), {}
+                ).get("id")
                 r = lookup.get(sensor)
                 pair = metric(r)
                 if (

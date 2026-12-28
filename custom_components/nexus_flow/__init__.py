@@ -131,8 +131,15 @@ def records(hass):
             continue
         ent = entities.async_get(key)
         dev = devices.async_get(ent.device_id) if ent and ent.device_id else None
+        ping = (
+            hass.config_entries.async_get_entry(ent.config_entry_id)
+            if ent and ent.platform == "ping" and ent.config_entry_id
+            else None
+        )
         rows.append(
             {
+                "ping_host": ping.options.get("host") if ping else None,
+                "ping_key": ent.translation_key if ping else None,
                 "id": key,
                 "state": st.state,
                 "a": st.attributes,
@@ -180,10 +187,11 @@ class Monitor:
             return
         self.polling = True
         try:
-            self.tables = await self.hass.async_add_executor_job(
-                router.fetch, self.options
-            )
-            self.table_time = int(time())
+            tables = await self.hass.async_add_executor_job(router.fetch, self.options)
+            sampled = int(time())
+            router.sample_rates(self.tables, tables, sampled - self.table_time)
+            self.tables = tables
+            self.table_time = sampled
             self.router_state = "Connected"
         except Exception:
             self.tables = {}
@@ -221,7 +229,13 @@ class Monitor:
             ):
                 overrides.setdefault(row["id"], overrides[prev])
         effective = dict(cfg, devices=overrides)
-        nodes, metrics = build(rows, effective, hosts, now)
+        nodes, metrics = build(rows, effective, hosts, now, self.tables)
+        if (
+            self.router_state == "Connected"
+            and not nodes[0].get("ip")
+            and probes.local(self.options.get("host"))
+        ):
+            nodes[0]["ip"] = self.options["host"]
         if now - self.last_discovery >= 30:
             self.registry = discovery.registry_info(dr.async_get(self.hass))
             self.services = discovery.cached_services(self.hass)
@@ -521,7 +535,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=090",
+        module_url=BASE + "/panel.js?v=091",
         require_admin=True,
     )
     if entry.options.get("collect"):

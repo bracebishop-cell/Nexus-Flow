@@ -39,7 +39,7 @@ function mountStudio(){
       '<div id=studioHint role=status></div><div class=studioTools><button id=undoPos onclick="undoPosition()">Undo</button><button onclick="clearPositions()">Auto layout</button><button id=commitPos class=accent onclick="commitPosition()">Save layout</button></div></div>'+
       '<section id=editor></section></div>'
     if(!editKey){
-        $('editor').innerHTML='<h3>Find a device</h3><input id=findNode type=search placeholder="Name, IP or MAC" oninput="filterSetup=this.value;listSetup()"><div id=equipmentList></div>'
+        $('editor').innerHTML=readerSummary()+'<h3>Find a device</h3><input id=findNode type=search placeholder="Name, IP or MAC" oninput="filterSetup=this.value;listSetup()"><div id=equipmentList></div>'
         $('findNode').value=filterSetup;listSetup()
     }
     const canvas=$('world')

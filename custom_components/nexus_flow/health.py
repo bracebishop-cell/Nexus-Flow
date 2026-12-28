@@ -26,13 +26,20 @@ def interfaces(records, tables):
         if "running" in port:
             ports[name]["up"] = yes(port["running"])
         ports[name]["type"] = port.get("type")
+        for key in ("rx_rate", "tx_rate"):
+            if key in port:
+                ports[name][key] = port[key]
         for k in COUNTERS:
             if str(port.get(k)).isdigit():
                 ports[name][k] = int(port[k])
     entries = {r.get("entry") for r in records if r["source"] == "mikrotik_extended"}
     if len(entries) == 1:
         for r in records:
-            if r["source"] != "mikrotik_extended" or not available(r):
+            if (
+                r["source"] != "mikrotik_extended"
+                or not available(r)
+                or r["a"].get("restored")
+            ):
                 continue
             m = re.match(
                 r"^(rx_error|tx_error|rx_drop|tx_drop|interface_connection|traffic_rx|traffic_tx)_(.+)$",
@@ -48,7 +55,12 @@ def interfaces(records, tables):
                     aliases[alias] = name
             if m[1] == "interface_connection":
                 ports[name].setdefault("up", yes(r["state"]))
-            elif not m[1].startswith("traffic"):
+            elif m[1].startswith("traffic"):
+                from .network import metric
+
+                if pair := metric(r, True):
+                    ports[name].setdefault(m[1][-2:] + "_rate", pair)
+            else:
                 try:
                     ports[name].setdefault(m[1].replace("_", "-"), int(r["state"]))
                 except (TypeError, ValueError):
@@ -110,7 +122,7 @@ class Health:
                 port = opt.get("health_port") or (
                     refs[0] if len(set(refs)) == 1 else None
                 )
-            port = aliases.get(port, port)
+            port = aliases.get(port or n.get("dedicated"), port)
             r = ports.get(port, {})
             h = {"port": port, "issues": list(r.get("issues", [])), "data": []}
             if "up" in r:

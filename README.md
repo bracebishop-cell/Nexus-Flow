@@ -73,6 +73,10 @@ For manual installation, extract the [latest release source ZIP](https://github.
 | Setup | Manage equipment, client wiring, port assignments and optional ping checks. |
 | More → Settings | Save shared mappings, icons, device names, management URLs and alert preferences. |
 
+## Automatic monitoring
+
+[Connect MikroTik once and check detected readings](docs/network-setup.md#automatic-monitoring). Leave individual sensor overrides blank for automatic matching.
+
 ## Reading the map
 
 - **Solid lines** show wired connections. **Dashed lines** show Wi-Fi. Dots indicate an unknown connection type. Violet dotted lines are logical paths to the main Deco or single gateway when tracker data is missing. Select Unassigned to hide a path.

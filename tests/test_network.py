@@ -725,6 +725,89 @@ class NetworkSetupTests(unittest.TestCase):
         }
         self.cfg = {"devices": self.opts}
 
+    def test_port_samples(self):
+        from nf_test.router import sample_rates
+
+        prev = {"ports": [{"name": "desk", "rx-byte": 200, "tx-byte": 100}]}
+        tables = {
+            "ports": [
+                {
+                    "name": "desk",
+                    "default-name": "ether2",
+                    "rx-byte": 10000200,
+                    "tx-byte": 20000100,
+                    "running": True,
+                }
+            ]
+        }
+        sample_rates(prev, tables, 10)
+        nodes, metrics = build([self.phone], self.cfg, tables=tables)
+        Health().assess(nodes, metrics, self.cfg, [self.phone], tables, 100, True)
+        sw = next(n for n in nodes if n["id"] == "static.sw")
+        self.assertEqual(sw["flow"]["rates"], [[16, "Mbps"], [8, "Mbps"]])
+        self.assertEqual(sw["health"]["port"], "desk")
+        self.assertNotEqual(nodes[-1].get("role"), "router")
+        sample_rates(tables, prev, 10)
+        self.assertNotIn("rx_rate", prev["ports"][0])
+        sample_rates({"ports": [{"name": "desk", "rx-byte": 0}]}, prev, 130)
+        self.assertNotIn("rx_rate", prev["ports"][0])
+
+    def test_auto_ping(self):
+        from nf_test.probes import Probes
+
+        ip = "192.168.88.20"
+        rows = [
+            dict(
+                id="sensor." + key,
+                source="ping",
+                state="0",
+                ping_key=key,
+                ping_host=ip,
+                reported=990,
+                a={"unit_of_measurement": unit},
+            )
+            for key, unit in [
+                ("round_trip_time_avg", "ms"),
+                ("round_trip_time_max", "ms"),
+                ("loss", "%"),
+            ]
+        ]
+        self.opts["static.sw"]["ip"] = ip
+        nodes, metrics = build(rows, self.cfg)
+        Health().assess(nodes, metrics, self.cfg, rows, {}, 1000, True)
+        sw = next(n for n in nodes if n["id"] == "static.sw")
+        check = Probes()
+        check.attach(nodes, self.opts, rows, 1000, metric)
+        self.assertEqual(sw["probe"]["latency_source"], "sensor.round_trip_time_avg")
+        self.assertEqual(sw["probe"]["loss"], 0)
+        check.attach(nodes, self.opts, rows, 1500, metric)
+        self.assertFalse(sw["probe"])
+        nodes[0]["ip"] = ip
+        check.attach(nodes, self.opts, rows, 1000, metric)
+        self.assertFalse(sw["probe"])
+
+    def test_shared_port(self):
+        rows = [
+            dict(
+                id="sensor.test",
+                uid="mt-traffic-tx-ether2",
+                entry="mt",
+                source="mikrotik_extended",
+                name="Traffic",
+                state="12",
+                a={"unit_of_measurement": "Mbps"},
+            )
+        ]
+        nodes, _ = build(rows + [self.phone], self.cfg)
+        sw = next(n for n in nodes if n["id"] == "static.sw")
+        self.assertEqual(sw["flow"]["rates"][0][0], 12)
+        self.assertFalse(
+            any(x.get("port_rates") for x in nodes if x["role"] == "client")
+        )
+        del self.opts["static.sw"]["port_out"]
+        nodes, _ = build(rows + [self.phone], self.cfg)
+        self.assertFalse(any(x.get("port_rates") for x in nodes))
+
     def test_static_tree(self):
         from nf_test.probes import validate
 

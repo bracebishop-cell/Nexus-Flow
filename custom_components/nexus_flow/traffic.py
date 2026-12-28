@@ -63,6 +63,9 @@ def calculate(nodes, metrics, overrides, records, metric):
             elif opt.get(field):
                 value = metric(records.get(opt[field]), True)
                 source = "Mapped sensor" if value else "Check sensor or unit"
+            elif n.get("port_rates") and n["port_rates"][j]:
+                value = n["port_rates"][j]
+                source = "Router port " + n["dedicated"]
             elif client:
                 value = n["rates"][j]
                 source = n.get("rate_source", "Client sensor") if value else source

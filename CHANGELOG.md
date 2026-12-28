@@ -1,5 +1,9 @@
 # Release notes
 
+## [0.9.1](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.9.1)
+
+Show detected readings, match Home Assistant Ping sensors and measure traffic on confirmed router links.
+
 ## [0.9.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/0.9.0)
 
 Add a [3D network editor](docs/network-setup.md) with visual wiring, saved layouts, live model previews and local vendor hints.

@@ -25,9 +25,29 @@ TABLES = {
     ),
     "ports": (
         "/interface/print",
-        "name,default-name,running,type,rx-error,tx-error,rx-drop,tx-drop,mac-address",
+        "name,default-name,running,type,rx-byte,tx-byte,rx-error,tx-error,rx-drop,tx-drop,mac-address",
     ),
 }
+
+
+def sample_rates(previous, current, seconds):
+    """Router perspective, measured once per poll, never once per page load."""
+    if not 0 < seconds <= 120:
+        return
+    last = {p["name"]: p for p in previous.get("ports", []) if p.get("name")}
+    for p in current.get("ports", []):
+        old = last.get(p.get("name"))
+        if not old or old.get("mac-address") != p.get("mac-address"):
+            continue
+        for direction in ("rx", "tx"):
+            key = direction + "-byte"
+            if str(p.get(key)).isdigit() and str(old.get(key)).isdigit():
+                delta = int(p[key]) - int(old[key])
+                if delta >= 0:
+                    p[direction + "_rate"] = [
+                        round(delta * 8 / seconds / 1e6, 3),
+                        "Mbps",
+                    ]
 
 
 def read_tables(api, trap):
