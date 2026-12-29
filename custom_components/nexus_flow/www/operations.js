@@ -26,8 +26,9 @@ function evidenceView(n){
 function incidentView(){
     const o=db.metrics.operations
     if(!o)return ''
-    const incidents=o.incidents.map(([id,cause,action,count])=>insightCard(db.nodes.find(n=>n.id===id)?.name||'Network',cause+' · '+action,id,count+' affected','risk')).join('')
-    return (incidents?'<h3>Check first</h3>'+groupCards(incidents):'')+o.baseline.map(msg=>insightCard('Above baseline',msg,'gateway')).join('')
+    const lookup=new Map(db.nodes.map(n=>[n.id,n]))
+    const incidents=o.incidents.map(row=>incidentCard(row,lookup)).join('')
+    return (incidents?'<h3>Check first</h3><small>Counts include devices on nested paths. The same device can appear under more than one uplink.</small><div class=cases>'+incidents+'</div>':'')+o.baseline.map(msg=>insightCard('Above baseline',msg,'gateway')).join('')
 }
 function internetTools(){
     const o=db.metrics.operations

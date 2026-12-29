@@ -126,7 +126,10 @@ class FocusChecks:
         self.targets = {
             n["id"]: n["ip"]
             for n in nodes
-            if n.get("ip") and counts[n["ip"]] == 1 and local(n["ip"])
+            if not n.get("address_conflict")
+            and n.get("ip")
+            and counts[n["ip"]] == 1
+            and local(n["ip"])
         }
         self.updated = monotonic()
         self.last = {ip: t for ip, t in self.last.items() if self.updated - t < 2}
@@ -262,3 +265,35 @@ class Probes:
                 and p.get("latency") is not None
             ):
                 n["status"] = "Online"
+
+
+def match_addresses(nodes, tables, age):
+    """Use recent reachable ARP pairs only, keeping shared bridge ports contextual."""
+    if not 0 <= age <= 90:
+        return
+    owners, addresses = {}, {}
+    for row in tables.get("arp", []):
+        ip, mac = row.get("address"), mac_key(row.get("mac-address"))
+        if (
+            not mac
+            or not local(ip)
+            or row.get("status") != "reachable"
+            or str(row.get("disabled")).lower() in {"true", "yes", "1"}
+        ):
+            continue
+        owners.setdefault(ip, set()).add(mac)
+        addresses.setdefault(mac, set()).add(ip)
+    for n in nodes:
+        ip, mac = n.get("ip"), mac_key(n.get("mac"))
+        if not mac:
+            continue
+        matches = addresses.get(mac, set())
+        if not ip and len(matches) == 1:
+            candidate = next(iter(matches))
+            if len(owners[candidate]) == 1:
+                n["ip"] = ip = candidate
+        if ip in owners:
+            if owners[ip] == {mac}:
+                n["arp_match"] = True
+            else:
+                n["address_conflict"] = True

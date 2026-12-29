@@ -65,3 +65,23 @@ class Automatic(unittest.TestCase):
         rows.append(sensor("sensor.second_channel", "tplink_deco", ha_device="unit"))
         nodes.append(dict(id="cam2", role="client", name="Gate"))
         self.assertEqual(resolve(rows, nodes, cfg)[1], {"Camera": [rows[0]["id"]]})
+
+
+class AddressEvidence(unittest.TestCase):
+    def test_confirmed_and_ambiguous_arp(self):
+        from nf_test.probes import match_addresses, FocusChecks
+
+        node = dict(id="phone", mac="aa-bb-cc-11-22-33")
+        row = {"address": "10.0.0.20", "mac-address": "AA:BB:CC:11:22:33", "status": "reachable"}
+        tables = {"arp": [row]}
+        match_addresses([node], tables, 91)
+        self.assertNotIn("ip", node)
+        match_addresses([node], tables, 45)
+        self.assertTrue(node.pop("arp_match"))
+        self.assertEqual(node["ip"], row["address"])
+        tables["arp"].append({**row, "mac-address": "00:11:22:33:44:55"})
+        match_addresses([node], tables, 1)
+        self.assertTrue(node["address_conflict"])
+        focus = FocusChecks()
+        focus.refresh([node])
+        self.assertFalse(focus.targets)

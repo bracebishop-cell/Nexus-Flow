@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.3.1](releases/1.3.1.md)
+
+Inspect affected paths and use live ping, port and address evidence to interpret map colours.
+
 ## [1.3.0](releases/1.3.0.md)
 
 Automatic sensor matching, shared settings backup and restore, and Nexus Data Hive support.

@@ -22,8 +22,9 @@ async function sampleFocus(s){
     try{
         const r=await call({type:'nexus_flow/focus_ping',device:s.id,expected:s.ip})
         if(s!==focusSession)return
+        if(r.busy){s.timer=setTimeout(()=>{if(s===focusSession&&currentTarget()?.id===s.id)sampleFocus(s)},1500);return}
         if(r.error){s.error=r.error;s.samples=[]}
-        else if(!r.busy){
+        else{
             s.error=''
             s.samples.push(r.latency)
             if(s.samples.length>10)s.samples.shift()
@@ -35,6 +36,11 @@ async function sampleFocus(s){
     if(s!==focusSession)return
     const n=currentTarget()
     if(!n||s.id!==n.id||s.ip!==n.ip){stopFocusChecks();return}
+    if(typeof recordPath==='function'){
+        recordPath(s,n)
+        const detail=$('pathEvidence')
+        if(detail)detail.innerHTML=pathEvidence(n)
+    }
     paintFocus(s)
     s.timer=setTimeout(()=>{
         if(s!==focusSession)return
@@ -45,13 +51,13 @@ async function sampleFocus(s){
 }
 function syncFocusChecks(){
     const n=currentTarget()
-    if(!n?.ip||!/^((10|192\.168|172\.(1[6-9]|2\d|3[01]))\.)/.test(n.ip)){
+    if(n?.address_conflict||!n?.ip||!/^((10|192\.168|172\.(1[6-9]|2\d|3[01]))\.)/.test(n.ip)){
         stopFocusChecks()
         return
     }
-    if(focusSession?.id!==n.id||focusSession.ip!==n.ip){
+    if(focusSession?.id!==n.id||focusSession.ip!==n.ip||focusSession.mac!==n.mac||focusSession.parent!==n.parent||focusSession.port!==n.observed_port){
         stopFocusChecks()
-        focusSession={id:n.id,ip:n.ip,samples:[]}
+        focusSession={id:n.id,ip:n.ip,mac:n.mac,parent:n.parent,port:n.observed_port,samples:[]}
         sampleFocus(focusSession)
     }
     paintFocus(focusSession)

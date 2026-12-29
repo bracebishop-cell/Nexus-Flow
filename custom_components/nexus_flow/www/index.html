@@ -91,11 +91,23 @@ body.focused #drawer{width:42%;max-height:78dvh}#quick .tiles{grid-template-colu
 #tabs button{flex:1}
 #portDetails .sensor{flex-wrap:wrap}
 @media(max-width:600px){#extra{padding:12px}.reports select{max-width:none}.inventory .summaryLine,.inventory .issue{grid-column:1/-1}.inventory .pair{border:0;padding:0}.inventory .unit{gap:6px 10px}#tabs button{font-size:12px}}
-</style><link rel="stylesheet" href="studio.css?v=130">
+
+.healthKey{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;padding:7px;font-size:12px;background:#0b1624}
+.cases{margin-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:10px;align-items:start}
+#extra .incident{margin:0;padding:0;min-width:0}
+#extra .incident[open]{grid-column:1/-1;padding:0 16px 16px}
+#extra .incident summary{padding:16px;line-height:1.45}
+#extra .incident[open] summary{padding:16px 0 0}
+.caseHint{display:inline-block;color:var(--a);margin-top:8px;font-size:13px}
+.caseRow{background:#101f32;border:1px solid #2a425b;padding:14px;margin-top:10px;border-radius:12px;line-height:1.45}
+.caseRow p{margin:8px 0}
+.caseRow button{color:var(--a);font-size:13px}
+</style><link rel="stylesheet" href="studio.css?v=131">
 <main><header><div class=group><button id=menu aria-label="Home Assistant menu">☰</button><div id=mark></div><h1>Nexus <span>Flow</span></h1></div><span class=badge><span id=notice>Connecting…</span></span></header>
 <nav id=tabs aria-label="Network navigation"></nav>
 <section hidden id=extra></section><section id=overview><article>
 <div class=stats><div><small>Internet</small><b id=health></b></div><div><small>Clients shown</small><b id=count></b></div><div><small>↓ Download</small><b id=down></b></div><div><small>↑ Upload</small><b id=up></b></div></div>
+<div class=healthKey><span style="color:#52e5a4">● Healthy</span><span style="color:#ffb461">● Check</span><span style="color:#ff707d">● Down / offline</span><span style="color:#899bb2">● Unmeasured</span></div>
 <div id=split><div id=scene><button id=filterButton onclick="openFilter()" aria-label="Filter devices" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="M2 5h20M5 12h14M9 19h6"/></svg><span id=filterValue>All</span></button><canvas id=view aria-label="3D network. Drag or use arrow keys to orbit and tilt. Use plus and minus to zoom." tabindex=0></canvas><div id=tools><button id=motion title="Pause traffic" aria-label="Pause traffic" onclick="toggleMotion()">Ⅱ</button><button aria-label="Zoom out" onclick="zoom(.82)">−</button><button aria-label="Reset view" title="Reset view" onclick="reset()">◎</button><button aria-label="Zoom in" onclick="zoom(1.22)">+</button><button id=expand title="Full view" aria-label="Full view" onclick="fullView()">⛶</button></div></div>
 <aside id=drawer hidden aria-label="Device details"><div class=group><h2 id=name></h2><button onclick="closeCard()">Close ×</button></div><p id=subtitle></p><div id=quick></div><div id=linkHealth></div><details id=portDetails hidden></details><section id=traffic style="background:#112538;padding:12px;border-radius:14px;overflow-wrap:anywhere"></section><details><summary>Device information</summary><dl id=data></dl></details><details><summary>Sources and conflicts</summary><div id=sourceInfo></div></details><details><summary>History and usage</summary><div id=profileDetails></div></details><small id=pathTitle>Connection path</small><div id=route></div><section id=web><a id=go target="_blank" rel="noopener noreferrer" hidden>Open web interface ↗</a></section><p><button onclick="const id=openId;switchTab(id==='isp'?'Settings':'Setup');if(id!=='isp')setupPage(id)">Edit device mapping</button></p></aside></div>
 </article></section></main>
@@ -105,8 +117,8 @@ body.focused #drawer{width:42%;max-height:78dvh}#quick .tiles{grid-template-colu
 <p>Network equipment stays on the map. Active clients are sending or receiving data.</p>
 <fieldset id=statusChoice onchange="previewFilter()"></fieldset>
 <label>Connection<select id=mediumChoice><option value="">All connections</option><option>Wi-Fi</option><option>Ethernet</option><option>Fibre</option><option>Unknown</option><option>Link issues</option></select></label>
-<label><input type=checkbox id=heat> Traffic heatmap · amber at 80% load</label><label>Connected to<select id=uplinkChoice></select></label>
+<label><input type=checkbox id=heat> Scale line width by traffic load</label><label>Connected to<select id=uplinkChoice></select></label>
 <label>Find a device<input type=search id=query placeholder="Name, IP or MAC address"></label>
 <div class=between><button type=button onclick="chooseFilter(0)">Clear filters</button><button class=accent>Apply filters</button></div>
 </form></dialog>
-<script src="backup.js?v=130"></script><script src="intelligence.js?v=130"></script><script src="operations.js?v=130"></script><script src="insights.js?v=130"></script><script src="wiring.js?v=130"></script><script src="studio.js?v=130"></script><script src="setup.js?v=130"></script><script src="focus.js?v=130"></script><script src="map.js?v=130"></script></html>
+<script src="diagnostics.js?v=131"></script><script src="backup.js?v=131"></script><script src="intelligence.js?v=131"></script><script src="operations.js?v=131"></script><script src="insights.js?v=131"></script><script src="wiring.js?v=131"></script><script src="studio.js?v=131"></script><script src="setup.js?v=131"></script><script src="focus.js?v=131"></script><script src="map.js?v=131"></script></html>

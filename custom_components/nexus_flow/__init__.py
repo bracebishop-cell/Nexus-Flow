@@ -307,6 +307,7 @@ class Monitor:
                 "SNMP targets": len(self.identity.snmp),
             }
         )
+        probes.match_addresses(nodes, self.tables, now - self.table_time)
         self.health.assess(nodes, metrics, effective, rows, self.tables, now, commit)
         self.probes.attach(nodes, overrides, rows, now, metric)
         metrics["archive"] = profiles.identify(
@@ -767,7 +768,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=130",
+        module_url=BASE + "/panel.js?v=131",
         require_admin=True,
     )
     if entry.options.get("collect"):

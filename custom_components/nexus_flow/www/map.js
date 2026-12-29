@@ -376,7 +376,8 @@ function linkSummary(n){
     if(!h)return ''
     const hw=n.huawei
     const note=hw?(!hw.fresh?'Huawei data is stale or unavailable':hw.integration_health==='on'?'Huawei reports an integration issue. Some readings may be missing.':!hw.stations?'No active Wi-Fi associations reported. LAN totals may include other devices.':''):''
-    return '<div class=linkHealth>'+(note?'<small class=Warning>'+note+'</small>':'')+'<div class=between><strong>Link health</strong>'+linkBadge(h)+'</div><small>'+mediumBadge(n)+esc([h.port,...h.issues,...h.data].filter(Boolean).join(' · ')||'No link measurements')+'</small></div>'
+    return '<div class=linkHealth><div id=pathEvidence>'+pathEvidence(n)+'</div>'+(note?'<small class=Warning>'+esc(note)+'</small>':'')+'</div>'
+
 }
 function duration(seconds){
     if(seconds<60)return Math.floor(seconds)+'s'
@@ -492,10 +493,10 @@ function timeline(){
 }
 function other(){
     const scroll=document.querySelector('.flowBox')?.scrollTop||0
-    const opened=[...$('extra').querySelectorAll('details')].filter(el=>el.open).map(el=>el.querySelector('summary')?.textContent)
+    const opened=[...$('extra').querySelectorAll('details')].filter(el=>el.open).map(el=>el.dataset.case??el.querySelector('summary')?.textContent)
     $('extra').innerHTML=tab==='Devices'?inventory():analytics()
     if(document.querySelector('.flowBox'))document.querySelector('.flowBox').scrollTop=scroll
-    for(const el of $('extra').querySelectorAll('details'))if(opened.includes(el.querySelector('summary')?.textContent))el.open=true
+    for(const el of $('extra').querySelectorAll('details'))if(opened.includes(el.dataset.case??el.querySelector('summary')?.textContent))el.open=true
 }
 function options(list, v) {
     return list.map(([id, label]) => '<option value="' + esc(id) + '" ' + (v === id ? 'selected' : '') + '>' + esc(label) + '</option>').join('')
@@ -1105,7 +1106,7 @@ function frame(now) {
     ctx.lineJoin = 'round'
         for (let j = -480; j <= 480; j += 40)
             for (let t of [0, 1]) path([-480, 480].map(q => proj(t ? [j, -42, q] : [q, -42, j])), null, '#49739738', .7)
-    const impacted=new Set(Object.values(db.metrics.intel.faults).flat())
+
     const dim=i=>route.length&&!route.includes(i)
     let off = i => nodes[i].status === 'Offline';
     edges = []
@@ -1115,12 +1116,9 @@ function frame(now) {
             rates = nodes[i].flow?.rates || [],
             strength = Math.log2(1+Math.max(0,...rates.map(v=>v?.[0]||0)))
         edges.push({i,Q})
-        let focus = route.includes(i),
-            col = off(i)||off(u)||nodes[i].health?.grade==='Down' ? red : nodes[i].health?.grade==='Warning' ? '#ffad68' : focus ? '#ffe59a' : nodes[i].inferred ? '#baabff' : nodes[i].medium==='Wi-Fi'?'#87bcff':nodes[i].medium==='Fibre'?'#ffca78':nodes[i].medium==='Ethernet'?aqua:'#8ba2b8'
+        const focus=route.includes(i),grade=assessed(nodes[i],nodes[u]),col=healthColors[grade]
         let load=nodes[i].flow?.load
         if(i===0&&db.metrics.intel.load!=null)load=db.metrics.intel.load
-        if(heat&&!focus&&!off(i)&&!off(u)&&!['Warning','Down'].includes(nodes[i].health?.grade))col=load==null?'#8294ab':load>=95?'#ff746a':load>=80?'#ffad68':load>=50?'#ffdc76':'#57e4ca'
-        if(impacted.has(nodes[i].id)&&!focus&&!off(i))col='#ffad68'
         ctx.globalAlpha=dim(i)?.21:1
         path(Q, null, '#081421', focus ? 7 : 5);
         ctx.lineDashOffset=moving&&nodes[i].medium==='Wi-Fi'&&strength>0?-time*11:0
@@ -1131,14 +1129,13 @@ function frame(now) {
         path(Q, null, col, focus ? 3 : heat&&load!=null ? 1.5+Math.min(5,load/20) : 1.6+Math.min(3.6,strength*.48));
         ctx.setLineDash([])
         ctx.lineDashOffset=0
-        const fault=off(i)||off(u)||['Down','Warning'].includes(nodes[i].health?.grade)||impacted.has(nodes[i].id)||load>=85
-        if(fault){
+        if(grade==='Down'||grade==='Warning'){
             const pulse=1+Math.sin(time*3+i)
-            const color=off(i)||off(u)||nodes[i].health?.grade==='Down'?red:'#ffa464'
+            const color=col
             const mid=at(.5,0)
             dot(mid,6+pulse*3,color+'45');dot(mid,3.5,color)
         }
-        if ((nodes[i].role==='client'  && nodes[i].status !== 'Online') || off(i) || off(u)) return
+        if (grade==='Down'||(nodes[i].role==='client'  && nodes[i].status !== 'Online') || off(i) || off(u)) return
         for (let j = 0; j < 2; j++) {
             let rate = rates[j]?.[0];
             if (!(rate > 0)) continue;

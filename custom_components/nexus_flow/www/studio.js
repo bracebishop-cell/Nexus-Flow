@@ -162,7 +162,7 @@ function drawStudio(){
     for(const edge of s.lines){
         const p=edge.p,n=p.n
         edge.path=edge.path.map(([x,y])=>[x+s.dx,y+s.dy])
-        const active=n.id===editKey,col=active?'#ffd889':n.health?.grade==='Down'?red:n.inferred?'#ac98ed':n.medium==='Wi-Fi'?'#83b8ff':aqua
+        const active=n.id===editKey,col=healthColor(n,list.find(d=>d.id===n.parent))
         g.setLineDash(n.inferred?[3,4]:n.medium==='Wi-Fi'?[6,4]:[])
         paintPath(g,edge.path,null,col,active?3:1.7)
         g.setLineDash([])

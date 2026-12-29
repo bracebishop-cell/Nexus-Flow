@@ -21,6 +21,10 @@
 
 *Skyline view with simulated devices and readings. The dashboard runs locally inside Home Assistant.*
 
+## [New in 1.3.1](releases/1.3.1.md)
+
+Expand **Analytics → Health → Check first** for the devices behind a warning. Inspect a device to test its path. The map shows green for passing checks, amber for warnings, red for down or offline and grey for missing measurements.
+
 ## [New in 1.3.0](releases/1.3.0.md)
 
 Nexus Flow now matches compatible sensors automatically. Use **Setup → Settings → Data sources** to see the current matches. **Backup & restore** saves your layout and preferences and lets you undo a restore.

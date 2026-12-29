@@ -8,10 +8,12 @@ On Overview, use **Filter → Connection** to isolate Wi-Fi, Ethernet, unknown c
 
 | Map cue | Meaning |
 | --- | --- |
-| Blue dashed line and radio icon | Wi-Fi |
-| Mint solid line and plug icon | Ethernet |
-| Grey dots | Medium unknown |
-| Violet dotted line | Inferred path |
+| Dashed line and radio icon | Wi-Fi |
+| Solid line and plug icon | Ethernet |
+| Short dots | Medium unknown |
+| Dotted line | Inferred path |
+| Green line | Available checks pass |
+| Grey line | No usable link measurement |
 | Amber line | Check the measurements |
 | Red line | Offline device or down link |
 

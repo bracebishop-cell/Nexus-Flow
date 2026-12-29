@@ -210,7 +210,9 @@ def annotate(nodes, metrics, rows, cfg, memory, now, commit, hour):
                 advice = "Inspect port errors and try a known-good cable."
             elif n["status"] != "Offline" and not reasons:
                 advice = "Compare the affected clients with other branches before blaming this uplink."
-            report["incidents"].append([n["id"], cause, advice, len(affected)])
+            report["incidents"].append(
+                [n["id"], cause, advice, len(affected), [d["id"] for d in affected]]
+            )
     report["incidents"].sort(
         key=lambda item: (
             item[1] == "Multiple affected paths",
