@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.2.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/1.2.0)
+
+Add local discovery, optional reverse DNS and SNMP, extra port and Wi-Fi evidence, eight models and updated motion. Consolidate settings into three sections. [Upgrade guide](releases/1.2.0.md).
+
 ## [1.1.1](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/1.1.1)
 
 Measure live ping and rolling loss while a device is focused. Stop automatic checks on exit.

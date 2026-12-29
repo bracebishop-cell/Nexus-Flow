@@ -326,6 +326,15 @@ def live_clients(rows, integrations):
             for key in (
                 "ip_address",
                 "connection_type",
+                "rssi",
+                "signal_strength",
+                "band",
+                "link_speed",
+                "tx_rate",
+                "rx_rate",
+                "connection_time",
+                "ssid",
+                "bssid",
                 "down_kilobytes_per_s",
                 "up_kilobytes_per_s",
             ):

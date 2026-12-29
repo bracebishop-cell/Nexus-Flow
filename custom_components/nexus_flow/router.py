@@ -1,7 +1,7 @@
 """Optional local RouterOS API reader. No writes or remote commands."""
 
-from functools import partial
 import ssl
+from functools import partial
 
 from .sources import mac_key
 
@@ -12,7 +12,7 @@ TABLES = {
     ),
     "leases": (
         "/ip/dhcp-server/lease/print",
-        "mac-address,address,host-name,status,expires-after,last-seen,server,disabled",
+        "mac-address,address,host-name,status,expires-after,last-seen,server,disabled,active-client-id,client-id,class-id,vendor-class-id,dynamic",
     ),
     "arp": ("/ip/arp/print", "mac-address,address,interface,status,complete,disabled"),
     "bridge": (
@@ -82,7 +82,7 @@ def plain_host(host):
 
 def fetch(options):
     from librouteros import connect
-    from librouteros.exceptions import TrapError, MultiTrapError
+    from librouteros.exceptions import MultiTrapError, TrapError
 
     host = options["host"]
     transport = {}
@@ -104,7 +104,39 @@ def fetch(options):
         **transport,
     )
     try:
-        return read_tables(api, (TrapError, MultiTrapError))
+        tables = read_tables(api, (TrapError, MultiTrapError))
+        ethernet = {
+            p["name"]: p
+            for p in tables.get("ports", [])
+            if p.get("type") == "ether" and p.get("name") and "," not in p["name"]
+        }
+        if ethernet:
+            for path in (
+                "/interface/ethernet/monitor",
+                "/interface/ethernet/poe/monitor",
+            ):
+                try:
+                    for row in api(
+                        path, numbers=",".join(list(ethernet)[:48]), once=""
+                    ):
+                        if row.get("name") in ethernet:
+                            ethernet[row["name"]].update(
+                                {
+                                    k: row[k]
+                                    for k in (
+                                        "rate",
+                                        "full-duplex",
+                                        "poe-out-status",
+                                        "poe-out-power",
+                                        "poe-out-voltage",
+                                        "poe-out-current",
+                                    )
+                                    if k in row
+                                }
+                            )
+                except (TrapError, MultiTrapError):
+                    continue
+        return tables
     finally:
         api.close()
 
@@ -138,6 +170,15 @@ def normalize(tables):
                 h["hostname"] = r.get("identity") or r.get("board")
             if group == "leases":
                 h.update(
+                    dhcp_vendor=str(
+                        r.get("vendor-class-id") or r.get("class-id") or ""
+                    )[:90],
+                    client_id=str(
+                        r.get("active-client-id") or r.get("client-id") or ""
+                    )[:80],
+                    lease_kind=("Dynamic" if yes(r.get("dynamic")) else "Reserved")
+                    if "dynamic" in r
+                    else "",
                     hostname=r.get("host-name"),
                     ip=r.get("address"),
                     lease=r.get("expires-after"),

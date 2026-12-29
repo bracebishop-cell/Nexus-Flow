@@ -12,8 +12,6 @@ function identityPanel(n){
     const moves=n.roams||[]
     return (n.role==='isp'?'':'<button class="trace '+(tracing?'active':'')+'" onclick="tracePath()">'+(tracing?'Return to focus':'Trace uplink')+'</button>')+
         (tracing?'<p>'+esc(path.map(x=>x.name).join(' → '))+'</p><small>'+(!path.some(x=>x.role==='isp')?'Incomplete path · check uplink in Setup':'Dotted sections may be inferred. Check Sources for evidence.')+'</small>':'')+
-        (n.fingerprint?.length?'<details><summary>Fingerprint · '+esc(n.kind)+'</summary>'+n.fingerprint.map(([k,v,match])=>'<p><small>'+esc(k)+' · '+esc(match)+'</small><br>'+esc(v)+'</p>').join('')+'</details>':'')+
-        (n.neighbor?'<p>Neighbour · '+esc([n.neighbor.identity,n.neighbor.interface,n.neighbor['interface-name'],n.neighbor['discovered-by']].filter(Boolean).join(' · '))+'</p>':'')+
         (n.role==='client'&&(moves.length||n.medium==='Wi-Fi')?'<details><summary>Wi-Fi roams · '+moves.length+'</summary>'+(moves.map(([t,a,b,s])=>'<p>'+esc(nodeName(a))+' → '+esc(nodeName(b))+'<br><small>'+stamp(t)+(s!=null?' · '+s+' dBm':'')+'</small></p>').join('')||'<p>Waiting for a reported AP change.</p>')+'</details>':'')+
         (n.learned!=null?'<small>IoT baseline · '+n.learned+' samples · minimum 12</small>':'')
 }
@@ -32,7 +30,8 @@ function portPanel(n){
     if(!pick)return '<p>No reported ports. Check RouterOS or assign cables in Setup.</p>'
     const p=get(pick)
     return ports+'<section class=portRead><b>'+esc(pick)+'</b> · '+esc(p.type||'Assigned port')+
-        '<p>'+esc([p.speed,p.duplex!=null?'Full duplex · '+p.duplex:''].filter(Boolean).join(' · '))+'</p><p>RX '+esc(fmt(p.rx_rate))+' · TX '+esc(fmt(p.tx_rate))+'</p><small>Errors RX / TX '+esc(p['rx-error']??'—')+' / '+esc(p['tx-error']??'—')+' · Drops '+esc(p['rx-drop']??'—')+' / '+esc(p['tx-drop']??'—')+'</small><p>'+esc((p.issues||[]).join(' · '))+'</p>'+
+        '<p>'+esc([p.speed,...['PoE','Voltage','Current','Power'].filter(k=>p[k]!=null).map(k=>k+' '+p[k]),p.duplex!=null?'Full duplex · '+p.duplex:''].filter(Boolean).join(' · '))+'</p><p>RX '+esc(fmt(p.rx_rate))+' · TX '+esc(fmt(p.tx_rate))+'</p><small>Errors RX / TX '+esc(p['rx-error']??'—')+' / '+esc(p['tx-error']??'—')+' · Drops '+esc(p['rx-drop']??'—')+' / '+esc(p['tx-drop']??'—')+'</small><p>'+esc((p.issues||[]).join(' · '))+'</p>'+
+        (p.history?.length?'<details><summary>Recent port changes</summary>'+p.history.map(([t,msg])=>'<p>'+stamp(t)+' · '+esc(msg)+'</p>').join('')+'</details>':'')+
         attached(pick).map(x=>'<button class=connection onclick="jump('+db.nodes.indexOf(x)+')">'+esc(x.name)+'<small>'+esc(x.cable?.port_out===pick?'Assigned cable':x.neighbor_port===pick?'LLDP':'Observed path')+' · '+esc(fmt(x.backhaul))+'</small></button>').join('')+'</section>'
 }
 let portKeys=[]
@@ -47,7 +46,7 @@ function commitments(){
     const a=db.metrics.analysis
     if(!a)return ''
     return '<h3>Independent checks · '+esc(a.reach||'Off or waiting')+'</h3><div class=tiles>'+a.checks.map(([target,ms])=>tile(target,ms==null?'Failed':ms+' ms')).join('')+'</div>'+
-        '<h3>Plan comparison · 30 days</h3>'+a.sla.map(([label,v,goal,unit,count])=>'<div class=portRead><div class=between><b>'+esc(label)+'</b><strong style="color:'+(v==null?'#93a5bb':v>=goal?'#5fdfc0':'#ffa769')+'">'+(v==null?'No samples':v.toFixed(2)+' '+unit)+'</strong></div><small>Target '+goal+' '+unit+' · '+count+(unit==='%'?' known minutes':' reported readings · median')+'</small></div>').join('')+'<small>Unknown intervals excluded. Set plan speeds and select Speedtest.net under Advanced sources. Local conditions affect results.</small>'
+        '<h3>Plan comparison · 30 days</h3>'+a.sla.map(([label,v,goal,unit,count])=>'<div class=portRead><div class=between><b>'+esc(label)+'</b><strong style="color:'+(v==null?'#93a5bb':v>=goal?'#5fdfc0':'#ffa769')+'">'+(v==null?'No samples':v.toFixed(2)+' '+unit)+'</strong></div><small>Target '+goal+' '+unit+' · '+count+(unit==='%'?' known minutes':' reported readings · median')+'</small></div>').join('')+'<small>Unknown intervals excluded. Set plan speeds and select Speedtest.net under Internet. Local conditions affect results.</small>'
 }
 function flowExplorer(){
     const f=db.metrics.exports, pairs=f.pairs||[]

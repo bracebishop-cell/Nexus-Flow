@@ -39,7 +39,7 @@ function ispView(printing=false){
     function avg(k){let a=0,b=0;for(const [,day] of days){a+=day[k][0];b+=day[k][1]}return b?decimal(a/b)+' ms':'—'}
     const known=sum('up')+sum('down')
     return heading('ISP report',days.length+' days with data · last 30 days')+commitments()+(printing?'':internetTools())+'<div class=tiles>'+tile('Sampled uptime',known?(100*sum('up')/known).toFixed(2)+'%':'—')+tile('Outages',d.outages.length)+tile('Latency',avg('latency'))+tile('Mean jitter',avg('jitter'))+'</div>'+
-    '<h3>Latency under load</h3><div class=tiles>'+tile('Idle · ms',decimal(d.idle))+tile('Busy · ms',decimal(d.busy))+'</div><p><small>Set both WAN speeds in Setup → Settings → Advanced sources. Five samples per load band required. Jitter uses the change between consecutive minute readings.</small></p>'+
+    '<h3>Latency under load</h3><div class=tiles>'+tile('Idle · ms',decimal(d.idle))+tile('Busy · ms',decimal(d.busy))+'</div><p><small>Set both WAN speeds in Setup → Settings → Internet. Five samples per load band required. Jitter uses the change between consecutive minute readings.</small></p>'+
     '<h3>Outage log</h3>'+groupCards(d.outages.map(o=>insightCard(stamp(o.start),o.cause+' · '+o.affected+' online clients at onset'+(printing?'':' · '+o.power.map(x=>x.join(' ')).join(' · ')),undefined,o.end?duration(o.end-o.start)+(o.gap?' · gap':''):'Ongoing','risk')).join('')||insightCard('No recorded outages','Unknown periods are excluded.'))+
     '<h3>Daily coverage</h3>'+days.map(([day,v])=>'<div class=sensor><span>'+esc(day)+'<small>'+(v.up+v.down)+' known minutes · '+v.unknown+' unknown</small></span><span>'+v.down+' down<small>'+(v.loss[1]?decimal(v.loss[0]/v.loss[1])+'% loss':'Loss unavailable')+'</small></span></div>').join('')
 }
@@ -47,18 +47,26 @@ function trafficView(){
     const f=db.metrics.exports, t=f.totals
     const ranked=db.nodes.filter(n=>n.role==='client'&&n.status==='Online'&&n.flow.rates.some(Boolean)).map(n=>[n,n.flow.rates.reduce((sum,r)=>sum+(r?.[0]||0),0)]).sort((a,b)=>b[1]-a[1])
     const mb=x=>x==null?'—':decimal(x/1e6)+' MB'
-    return flowExplorer()+heading('Traffic leaders',insights().load==null?'Set WAN speeds in Setup → Settings → Advanced sources':decimal(insights().load)+'% peak direction · WAN')+
+    return flowExplorer()+heading('Traffic leaders',insights().load==null?'Set WAN speeds in Setup → Settings → Internet':decimal(insights().load)+'% peak direction · WAN')+
     ranked.map(([n,v])=>'<button class=rank onclick="jump('+db.nodes.indexOf(n)+')"><div class=between><strong>'+esc(n.name)+'</strong><small>'+decimal(v)+' Mbps</small></div><div class=track><div style="width:'+100*v/(ranked[0][1]||1)+'%"></div></div><small>↓ '+esc(fmt(n.flow.rates[0]))+' &nbsp; ↑ '+esc(fmt(n.flow.rates[1]))+'</small></button>').join('')+
     (ranked.length?'':'<p>Waiting for individual client rates</p>')+
-    '<h3>Traffic Flow · '+esc(f.state)+'</h3><div class=tiles>'+tile('Local',mb(t.LAN))+tile('External',mb(t.External))+'</div><p><small>Exports received over roughly five minutes. External includes destinations outside configured networks. Port hints are estimates. Encrypted apps can share a port.</small></p>'+
-    ''
+    (t.LAN!=null||t.External!=null?'<h3>Last five minutes</h3><div class=tiles>'+tile('Local',mb(t.LAN))+tile('External',mb(t.External))+'</div><p><small>External covers addresses outside your configured networks.</small></p>':'')
+}
+function monitorSettings(){
+    switchTab('Settings')
+    $('monitor').open=true
 }
 function serviceView(){
-    const d=insights()
-    return heading('Service monitors','Choose the HA sensors to follow in Setup → Settings → Advanced sources.')+
-    ['VPN','Camera','Power'].map((k,i)=>'<h3>'+['VPN sessions & rates','Frigate streams','Power & grid'][i]+'</h3>'+groupCards(d.watch.filter(x=>x[0]===k).map(([,label,v,u,last])=>insightCard(label,'Changed '+stamp(last),undefined,v+' '+u,['unavailable','unknown'].includes(v)?'risk':'')).join('')||insightCard('No sources selected',['Select tunnel status, peer handshake or transfer sensors.','Select camera FPS or availability sensors.','Select grid status or inverter mode for outage correlation.'][i]))).join('')+
-    '<h3>Critical devices</h3>'+groupCards(db.nodes.filter(n=>n.critical).map(n=>insightCard(n.name,n.health.grade,n.id,n.status)).join('')||insightCard('No clients marked critical','Set critical devices and alerts in Setup.'))+
-    '<h3>Power changes</h3>'+d.changes.map(([ts,k,v])=>'<div class=sensor>'+esc(k)+' · '+esc(v)+'<small>'+stamp(ts)+'</small></div>').join('')
+    const d=insights(),critical=db.nodes.filter(n=>n.critical)
+    const groups=['VPN','Camera','Power'].map((k,i)=>{
+        const rows=d.watch.filter(x=>x[0]===k)
+        if(!rows.length)return ''
+        return '<h3>'+['VPN sessions & rates','Frigate streams','Power & grid'][i]+'</h3>'+groupCards(rows.map(([,label,v,u,last])=>insightCard(label,'Changed '+stamp(last),undefined,v+' '+u,['unavailable','unknown'].includes(v)?'risk':'')).join(''))
+    }).join('')
+    return heading('Service monitors',d.watch.length+' readings · '+critical.length+' critical devices','<button onclick="monitorSettings()">Configure</button>')+
+        (critical.length?'<h3>Critical devices</h3>'+groupCards(critical.map(n=>insightCard(n.name,n.health.grade,n.id,n.status)).join('')):'')+
+        (groups||'<p>Choose the VPN, camera or power sensors you want to follow.</p>')+
+        (d.changes.length?'<h3>Power changes</h3>'+d.changes.map(([ts,k,v])=>'<div class=sensor>'+esc(k)+' · '+esc(v)+'<small>'+stamp(ts)+'</small></div>').join(''):'')
 }
 function replayView(){
     if(!historyFrames.length)return '<p>Waiting for the first recorded topology.</p>'
@@ -137,20 +145,21 @@ function pinDevice(e){
 }
 function deletePin(){delete plan.pins[$('pinChoice').value];savePlan()}
 function clearPlan(){if(confirm('Delete this browser’s floor plan and pins?')){plan={pins:{}};savePlan()}}
+function filterAssignments(el){
+    const q=el.value.trim().toLowerCase()
+    for(const label of el.parentElement.querySelectorAll('label'))label.hidden=!label.textContent.toLowerCase().includes(q)
+}
 function sourceView(){
     const c=db.cfg.intel||{}
-    return '<p>Separate multiple sensor IDs with commas.</p>'+
-    '<datalist id=intelIds>'+cat.map(([id,name])=>'<option value="'+esc(id)+'">'+esc(name)+'</option>').join('')+'</datalist><div class=fields>'+
-    ['download','upload'].map(k=>'<label>WAN '+k+' · Mbps<input type=number min=0.01 max=1000000 step=any name="'+k+'" value="'+esc(c[k])+'"></label>').join('')+'</div>'+
+    return '<details><summary>Optional monitoring sensors</summary><small>Separate entity IDs with commas.</small>'+
     ['VPN','Camera','Power'].map((k,i)=>'<label>'+['VPN status, handshake or speeds','Frigate camera FPS or availability','Grid status or inverter mode'][i]+'<input multiple list=intelIds name="'+k+'" value="'+esc((c[k]||[]).join(', '))+'"></label>').join('')+
-    '<label><input type=checkbox name=fresh '+(c.new?'checked':'')+'> Notify on newly observed clients</label>'+
-    extraSources(c)+'<details><summary>Link Frigate streams to devices</summary><p>Choose camera FPS or availability per client.</p>'+db.nodes.map((n,i)=>n.role!=='client'?'':'<label>'+esc(n.name)+'<input list=intelIds name="stream'+i+'" value="'+esc(c.streams?.[n.id])+'"></label>').join('')+'</details>'+
+    '</details><details><summary>Link Frigate streams to devices</summary><input type=search placeholder="Find a camera or client" oninput="filterAssignments(this)">'+db.nodes.map((n,i)=>n.role!=='client'?'':'<label>'+esc(n.name)+'<input list=intelIds name="stream'+i+'" value="'+esc(c.streams?.[n.id])+'"></label>').join('')+'</details>'+
     '<details><summary>Wi-Fi channel sensors</summary>'+db.nodes.map((n,i)=>n.role==='client'?'':'<h3>'+esc(n.name)+'</h3><div class=fields>'+['channel','channel_utilization'].map(k=>'<label>'+k.replace('_',' ')+'<input list=intelIds name="'+k+i+'" value="'+esc(c.radio?.[n.id]?.[k])+'"></label>').join('')+'</div>').join('')+'</details>'
 }
 async function saveIntel(e){
     e.preventDefault()
     if(Number(e.target.dataset.revision)!==db.revision)return alert('Settings changed elsewhere. Reopen Settings before saving.')
-    const f=new FormData(e.target),c={new:f.has('fresh'),streams:{...db.cfg.intel?.streams},radio:{...db.cfg.intel?.radio}}
+    const f=new FormData(e.target),c={reverse_dns:f.has('reverse_dns'),new:f.has('fresh'),streams:{...db.cfg.intel?.streams},radio:{...db.cfg.intel?.radio}}
     const targets=[...new Set(f.get('targets').split(',').map(x=>x.trim()).filter(Boolean))]
     if(targets.length>8||targets.some(x=>!x.startsWith('binary_sensor.')))return alert('Choose up to eight binary sensor entities.')
     c.targets=targets
@@ -159,9 +168,9 @@ async function saveIntel(e){
     if(f.get('speed_entity')){c.speed_entity=f.get('speed_entity');c.speed_hour=Number(f.get('speed_hour'))}
     for(const k of ['download','upload'])if(f.get(k))c[k]=Number(f.get(k))
     for(const k of ['VPN','Camera','Power'])c[k]=[...new Set(f.get(k).split(',').map(x=>x.trim()).filter(Boolean))]
-    db.nodes.forEach((n,i)=>{if(n.role!=='client')c.radio[n.id]=Object.fromEntries(['channel','channel_utilization'].map(k=>[k,f.get(k+i)?.trim()]).filter(x=>x[1]))})
-    db.nodes.forEach((n,i)=>{if(n.role==='client'){const value=f.get('stream'+i)?.trim();if(value)c.streams[n.id]=value;else delete c.streams[n.id]}})
-    const inputs=[...e.target.querySelectorAll("#sources input[list]")]
+    e.target._nodes.forEach((n,i)=>{if(n.role!=='client')c.radio[n.id]=Object.fromEntries(['channel','channel_utilization'].map(k=>[k,f.get(k+i)?.trim()]).filter(x=>x[1]))})
+    e.target._nodes.forEach((n,i)=>{if(n.role==='client'){const value=f.get('stream'+i)?.trim();if(value)c.streams[n.id]=value;else delete c.streams[n.id]}})
+    const inputs=[...e.target.querySelectorAll("input[list]:not([id^=m])")]
     const missing=inputs.flatMap(x=>x.value.split(",")).map(x=>x.trim()).filter(x=>x&&!cat.some(row=>row[0]===x))
     if(missing.length&&!confirm("These entities are currently unavailable. Save anyway? "+missing.join(", ")))return
     await saveMetrics(c)

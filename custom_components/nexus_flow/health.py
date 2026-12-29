@@ -1,9 +1,10 @@
 """Link observations. Never attribute a shared port's errors to a client."""
 
-from collections import defaultdict
 import re
-from .sources import _mik_key, available
+from collections import defaultdict
+
 from .router import yes
+from .sources import _mik_key, available
 
 COUNTERS = ("rx-error", "tx-error", "rx-drop", "tx-drop")
 
@@ -26,6 +27,16 @@ def interfaces(records, tables):
         if "running" in port:
             ports[name]["up"] = yes(port["running"])
         ports[name]["type"] = port.get("type")
+        for field, label in (
+            ("rate", "speed"),
+            ("full-duplex", "duplex"),
+            ("poe-out-status", "PoE"),
+            ("poe-out-power", "Power"),
+            ("poe-out-voltage", "Voltage"),
+            ("poe-out-current", "Current"),
+        ):
+            if field in port:
+                ports[name][label] = str(port[field])[:60]
         for key in ("rx_rate", "tx_rate"):
             if key in port:
                 ports[name][key] = port[key]
@@ -84,6 +95,7 @@ class Health:
     def __init__(self):
         self.previous = {}
         self.recent = {}
+        self.history = {}
 
     def assess(self, nodes, metrics, cfg, records, tables, now, commit):
         ports, aliases = interfaces(records, tables)
@@ -108,6 +120,14 @@ class Health:
                 alerts = self.recent.setdefault(name, {})
                 for message in messages:
                     alerts[message.split()[-1]] = (now, message)
+                if messages:
+                    self.history[name] = [
+                        (now, ", ".join(messages)),
+                        *self.history.get(name, []),
+                    ][:12]
+            self.history = {
+                name: h for name, h in self.history.items() if name in ports
+            }
             self.previous = ports
             self.recent = {
                 k: {kind: item for kind, item in alerts.items() if now - item[0] < 300}
@@ -115,6 +135,7 @@ class Health:
                 if k in ports
             }
         for name, r in ports.items():
+            r["history"] = self.history.get(name, [])
             r["issues"] = [msg for _, msg in self.recent.get(name, {}).values()]
             if r.get("up") is False:
                 r["issues"] = ["Port down"] + r["issues"]

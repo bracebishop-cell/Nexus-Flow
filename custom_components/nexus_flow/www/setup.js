@@ -98,13 +98,16 @@ function focusPanel(n){
     const l=n.role==='isp'?db.metrics.loss:p.loss==null?null:[p.loss,'%']
     $('quick').innerHTML='<div id=focusChecks><div class=tiles>'+tile('Latency',fmt(r))+tile('Packet loss',fmt(l))+'</div><small>'+esc(n.role==='isp'?'WAN sensors':p.error||[p.latency_source,p.loss_source].filter(Boolean).join(' · ')||'No private IPv4 address for a live check')+(p.ts?' · '+stamp(p.ts):'')+'</small></div>'+
       (parent?'<p>'+esc(path)+'<br><small>'+esc([n.link,c.cable,c.speed?c.speed+' Mbps':''].filter(Boolean).join(' · '))+'</small></p>':'')
-    $('sourceInfo').innerHTML=details||'<p>No competing readings available.</p>'
+    $('sourceInfo').innerHTML=(n.fingerprint?.length?'<h3>'+esc(n.kind)+'</h3>'+n.fingerprint.map(([k,v,match])=>'<p><small>'+esc(k)+' · '+esc(match)+'</small><br>'+esc(v)+'</p>').join(''):'')+
+        (n.neighbor?'<p>Neighbour · '+esc([n.neighbor.identity,n.neighbor.interface,n.neighbor['interface-name'],n.neighbor['discovered-by']].filter(Boolean).join(' · '))+'</p>':'')+
+        details||'<p>No competing readings available.</p>'
 }
 function focusFrame(){
     const n=nodes[chosen]
     if(!n||n.id!==openId)return false
     const old=[F,panX,panY]
-    F=Math.min(W/108,H/110)*clamp(scale,.65,1.65)
+    const progress=moving?Math.min(1,(performance.now()-focusStart)/390):1
+    F=Math.min(W/108,H/110)*clamp(scale,.65,1.65)*(1-.32*(1-progress)**3)
     panX=0;panY=-H*(n.asset===12?.15:.075)
     ctx.clearRect(0,0,W,H);hits=[];edges=[]
     renderNode([0,0,0],chosen,n.status==='Offline')
@@ -129,11 +132,6 @@ function monitorSnapshot(n){
         (info?'<small>'+esc(info+totals)+'</small>':'')+
         (probe.error||probe.latency==null||probe.loss==null?'<small>'+esc(probe.error||'For missing path readings, enable ping below or use Home Assistant Ping sensors.')+'</small>':'')+'</section>'
 }
-function readerSummary(){
-    const r=db.metrics.direct||{}
-    return '<details class=linkHealth><summary>Automatic data · RouterOS '+esc([r.status||'Disabled',r.status==='Connected'?r.transport:''].filter(Boolean).join(' · '))+'</summary><small>Home Assistant entities are read automatically. '+esc(r.tables?.length?'Router tables available · '+r.tables.join(', '):'For extra data, open Settings → Devices & services → Nexus Flow → Configure → Read RouterOS directly. Choose API-SSL or standard API on a trusted LAN.')+'</small></details>'
-}
-
 function nexusParent(key){return setupList.find(x=>x.id===key)?.parent}
 function populateForm(n,d,fresh){
     const f=$('buildForm').elements, parent=db.nodes.find(x=>x.id===n.parent)

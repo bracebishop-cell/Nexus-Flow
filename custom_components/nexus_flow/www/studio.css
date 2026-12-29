@@ -60,3 +60,18 @@
 .trace{width:100%;margin:10px 0}
 .socket.active,.trace.active{border-color:#55edd0}
 .river{width:100%;display:block;margin:12px auto;max-width:640px;fill:#d1e3f7;font:12px system-ui}
+
+#preferences{max-width:840px;margin:auto;padding-bottom:12px}
+#preferences>details>summary small{display:block;margin-top:5px;font-weight:400}
+#preferences>details[open]>summary,#preferences a{color:#57efd6}
+#preferences label[hidden]{display:none}
+#preferences .chips,.prefSave{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.chips span{font-size:13px;border-radius:16px;padding:5px 10px;background:#173345;color:#a4efe7}
+.prefSave{position:sticky;bottom:0;background:#0d1928ed;backdrop-filter:blur(12px);padding:12px;border-radius:14px;justify-content:space-between;z-index:4;font-size:13px}
+#preferences .prefBody{padding-top:12px}
+@media(prefers-reduced-motion:no-preference){
+  #preferences details[open]>.prefBody,#editor>form,#quick>details[open]>p{animation:nexusReveal .23s ease-out}
+  button{transition:background-color .18s,border-color .18s,transform .15s}
+  button:active:not(:disabled){transform:scale(.965)}
+}
+@keyframes nexusReveal{from{opacity:.2;transform:translateY(6px)}to{opacity:1;transform:none}}

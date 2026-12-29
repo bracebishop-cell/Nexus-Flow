@@ -23,18 +23,29 @@ class NexusFlowConfigFlow(config_entries.ConfigFlow, domain="nexus_flow"):
 
 class RouterOptions(config_entries.OptionsFlowWithReload):
     async def async_step_init(self, user_input=None):
-        from .router import fetch, plain_host
+        import ssl
+
         from homeassistant.helpers.selector import (
             TextSelector,
             TextSelectorConfig,
             TextSelectorType,
         )
-        import ssl
+
+        from .router import fetch, plain_host
 
         errors = {}
         if user_input is not None:
+            from .enrich import targets
             from .flows import settings
 
+            try:
+                hosts = targets(user_input.get("snmp_hosts", ""))
+                if hosts and not user_input.get("snmp_secret"):
+                    raise ValueError
+                if not hosts:
+                    user_input.pop("snmp_secret", None)
+            except ValueError:
+                errors["base"] = "snmp"
             if user_input.get("collect"):
                 try:
                     settings(
@@ -52,9 +63,17 @@ class RouterOptions(config_entries.OptionsFlowWithReload):
                     data={
                         k: v
                         for k, v in user_input.items()
-                        if k in ("collect", "bind", "exporter", "networks")
+                        if k
+                        in (
+                            "collect",
+                            "bind",
+                            "exporter",
+                            "networks",
+                            "snmp_hosts",
+                            "snmp_secret",
+                        )
                     }
-                    if user_input.get("collect")
+                    if user_input.get("collect") or hosts
                     else {},
                 )
             elif not all(user_input.get(k) for k in ("host", "username", "password")):
@@ -90,6 +109,10 @@ class RouterOptions(config_entries.OptionsFlowWithReload):
                         vol.Optional(k, default=prev.get(k, "")): str
                         for k in ("bind", "exporter", "networks")
                     },
+                    vol.Optional("snmp_hosts", default=prev.get("snmp_hosts", "")): str,
+                    vol.Optional("snmp_secret"): TextSelector(
+                        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                    ),
                     vol.Optional("password"): TextSelector(
                         TextSelectorConfig(type=TextSelectorType.PASSWORD)
                     ),

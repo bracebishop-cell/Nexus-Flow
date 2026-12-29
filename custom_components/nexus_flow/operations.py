@@ -257,7 +257,7 @@ def outputs(nodes, m):
     days = list(intel["days"].values())
     up = sum(x["up"] for x in days)
     total = up + sum(x["down"] for x in days)
-    cameras = [n for n in nodes if n["asset"] in (8, 26, 27)]
+    cameras = [n for n in nodes if n["asset"] in (8, 26, 27, 36)]
 
     def bad(n):
         return n["health"]["grade"] in ("Down", "Warning", "Offline")

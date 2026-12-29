@@ -1,7 +1,8 @@
 """Local device identity, history and traffic estimates."""
 
 import re
-from collections import defaultdict, Counter
+from collections import Counter, defaultdict
+
 from .sources import mac_key
 
 MODELS = [
@@ -37,6 +38,14 @@ MODELS = [
     "IoT board",
     "Server rack",
     "Wireless bridge",
+    "MacBook Pro",
+    "iPhone",
+    "Galaxy phone",
+    "ESP32 DevKit",
+    "Bullet camera",
+    "1U rack server",
+    "MikroTik CRS",
+    "Wall inverter",
 ]
 RULES = [
     ("Dome camera", 26, r"dome.?cam"),
@@ -264,6 +273,8 @@ def identify(
             for field in ("model", "vendor", "firmware"):
                 if info.get(field) and not n.get(field):
                     n[field] = info[field]
+            if m and not n.get("vendor") and not int(m[:2], 16) & 2:
+                n["vendor"] = lookup(m) or ""
             hint = (n["name"] + " " + str(n.get("model") or "")).lower()
             if "asset" in opt:
                 n.update(asset=opt["asset"], confidence="Manual")
@@ -290,7 +301,8 @@ def identify(
         )
         n["vendor"] = (
             info.get("vendor")
-            or p.get("vendor")
+            or n.get("vendor")
+            or (p.get("vendor") if not local and not p.get("identity") else None)
             or (lookup(m) if m and not local else "")
             or ""
         )
@@ -331,6 +343,8 @@ def identify(
         origin = (
             "Registry"
             if info.get("vendor")
+            else "UPnP"
+            if n.get("observations", {}).get("UPnP vendor")
             else "Saved manufacturer"
             if p.get("vendor")
             else "MAC vendor"

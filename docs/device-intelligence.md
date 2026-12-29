@@ -56,3 +56,14 @@ Nexus Flow reads [Huawei Router 5G Monitor](https://github.com/PlayFaster/ha-hua
 - In Setup, select the AP to rename it or confirm its actual upstream device and port. Until you assign the cable, its gateway path is inferred. A manual device with a matching MAC can share the detected readings.
 - The adapter can use a recent coordinator snapshot even without separate client trackers. It looks for active wireless stations or recent connected trackers marked wireless. Snapshot observations expire after five minutes. Matching MACs share a device. Explicit assignments take precedence.
 - A LAN host count can include hosts elsewhere on the same network. Counts alone cannot identify which cameras are connected by Wi-Fi. If the firmware exposes no associations, set the client uplink manually in Setup. Cellular signal and mobile data usage do not describe the AP's Wi-Fi health or broadband usage.
+
+## Discovery and identity
+
+Open **Setup → Settings → Data sources** to review available providers. The chips count observations by source, so a device may appear in multiple counts. mDNS counts addresses in the local cache. Open a device to see the evidence behind its 3D model. Choose a manual type in Setup to correct a guess.
+
+- Home Assistant registry connections associate hardware information with a MAC. A Bluetooth advertisement is considered only when that registry device also lists the Bluetooth address. No pairing or additional scanning is requested.
+- DHCP class strings can suggest an OS family. A MAC prefix can suggest a vendor. Neither reliably identifies a product. The 30-day fallback for missing model, vendor and firmware skips locally administered MACs. A changed private MAC can produce a new profile.
+- mDNS service records and selected product TXT fields, plus SSDP advertisements, provide hints for online devices. Discovery depends on subnet visibility. Addresses can be reused. Check the evidence before assigning a critical device.
+- **Look up local hostnames** uses the Home Assistant resolver for up to eight known online private IPv4 addresses per minute. Results expire after 15 minutes. Your resolver may forward requests.
+- For direct SNMP, open **Settings → Devices & services → Nexus Flow → Configure** in Home Assistant. Enter up to eight comma-separated fixed private addresses already on the map and a shared read-only SNMP v2c community. Re-enter any enabled connection secrets when saving. Leave addresses empty to disable. Polls request description, object ID, uptime, system name and interface count once per minute on UDP 161. SNMP v2c sends the community unencrypted. Use only on a trusted network and restrict access to Home Assistant.
+- RouterOS port details depend on hardware and read permissions. Port history resets on integration reload. AP signal, rate, band and association details depend on the firmware and integration. Radio link rates differ from actual traffic.

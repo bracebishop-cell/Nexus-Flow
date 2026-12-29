@@ -14,8 +14,8 @@
   "options": {
     "step": {
       "init": {
-        "title": "Optional RouterOS connection",
-        "description": "Use a dedicated read-only account. API-SSL verifies the router certificate by default. Standard API sends the password and data unencrypted. Only enable it on a trusted private network. Enter the password each time you save. Turn off to forget these credentials and keep using Home Assistant entities.",
+        "title": "Network connections",
+        "description": "Only enable sources you use. API-SSL verifies the router certificate. Standard API and SNMP v2c send credentials unencrypted. Use dedicated read-only access on a trusted LAN. Re-enter credentials when saving. Clear SNMP addresses to disable direct polling.",
         "data": {
           "enabled": "Read RouterOS directly",
           "host": "Router host or IP",
@@ -26,7 +26,9 @@
           "collect": "Receive NetFlow v5 on UDP 2055 (trusted LAN only)",
           "bind": "Home Assistant LAN IPv4",
           "exporter": "MikroTik exporter IPv4",
-          "networks": "Local IPv4 networks in CIDR notation"
+          "networks": "Local IPv4 networks in CIDR notation",
+          "snmp_hosts": "SNMP v2c · up to 8 fixed private IPs separated by commas",
+          "snmp_secret": "Read-only community · re-enter to save, trusted LAN only"
         }
       }
     },
@@ -35,7 +37,8 @@
       "certificate": "The certificate is untrusted or does not match the host.",
       "private_host": "Standard API requires a private IPv4 address such as 192.168.8.1. Omit the port and URL prefix.",
       "cannot_connect": "Check the selected API service, host, login and API/read permissions.",
-      "networks": "Enter private IPv4 addresses and comma-separated LAN CIDRs covering both addresses."
+      "networks": "Enter private IPv4 addresses and comma-separated LAN CIDRs covering both addresses.",
+      "snmp": "Enter up to eight private IPv4 addresses and the read-only community."
     }
   }
 }

@@ -1382,3 +1382,119 @@ class TestFocusChecks(unittest.IsolatedAsyncioTestCase):
             checks.updated -= 30
             self.assertIn("error", await checks.once("a", "192.168.8.3"))
             ping.assert_awaited_once_with("192.168.8.3", 1)
+
+
+class TestMetadata(unittest.TestCase):
+    def setUp(self):
+        from nf_test import enrich
+
+        self.engine = enrich.Sources()
+        self.mac = "001122334455"
+        self.ip = "192.168.8.7"
+        self.node = dict(
+            name="Unknown", id="known", mac=self.mac, ip=self.ip, status="Online"
+        )
+        self.engine.ssdp[self.ip, "test"] = (
+            900,
+            {
+                "manufacturer": "Test",
+                "friendlyname": "Office",
+                "modelname": "MacBook Pro",
+            },
+        )
+
+    def test_matching(self):
+        from nf_test import intelligence
+
+        self.engine.ble["radio"] = {"Bluetooth": "BLE name"}
+        self.engine.dhcp[self.mac] = (self.ip, "notebook")
+        totals = self.engine.apply(
+            [self.node],
+            {self.mac: {"dhcp_vendor": "MSFT 5.0"}},
+            {self.mac: {"bluetooth": ["radio"]}},
+            {"devices": {"known": {"name": "Custom"}}},
+            {},
+            1000,
+            True,
+        )
+        self.assertEqual(totals, {"Registry": 1, "Bluetooth": 1, "DHCP": 1, "SSDP": 1})
+        self.assertEqual(self.node["observations"]["OS hint"], "Windows family")
+        self.assertEqual(self.node["name"], "Unknown")
+        intelligence.specialize(self.node)
+        self.assertEqual(self.node["asset"], 32)
+        self.node.update(asset=3, confidence="Manual")
+        intelligence.specialize(self.node)
+        self.assertEqual(self.node["asset"], 3)
+
+    def test_private_or_reused(self):
+        from nf_test import enrich
+
+        self.engine.ptr[self.ip] = (900, "old", "other-person")
+        self.engine.snmp[self.ip] = {"System name": "Switch"}
+        self.engine.apply(
+            [self.node, dict(self.node, id="duplicate", mac=None)],
+            {},
+            {},
+            {"intel": {"reverse_dns": True}},
+            {},
+            1000,
+            True,
+        )
+        self.assertEqual(self.node["observations"], {})
+        self.engine.apply(
+            [self.node], {}, {}, {"intel": {"reverse_dns": True}}, {}, 3000, True
+        )
+        self.assertEqual(self.node["observations"], {"SNMP System name": "Switch"})
+        private = dict(self.node, mac="021122334455", vendor="A")
+        book = {private["mac"]: {}}
+        enrich.retain([private], book, 3000)
+        self.assertEqual(book[private["mac"]], {})
+
+    def test_expiry(self):
+        from nf_test import enrich
+
+        book = {self.mac: {}}
+        self.engine.apply([self.node], {}, {}, {}, book, 1000, True)
+        enrich.retain([self.node], book, 1000)
+        fresh = dict(self.node, model=None, vendor=None)
+        self.engine.apply([fresh], {}, {}, {}, book, 5000, False)
+        self.assertEqual(fresh["observations"]["Remembered model"], "MacBook Pro")
+        fresh.update(model=None, vendor=None)
+        self.engine.apply([fresh], {}, {}, {}, book, 3000000, False)
+        self.assertFalse(fresh.get("model"))
+
+    def test_targets(self):
+        from nf_test import enrich
+
+        self.assertEqual(enrich.targets(self.ip + ", " + self.ip), [self.ip])
+        for v in [
+            "8.8.8.8",
+            "192.168.8.0/24",
+            "localhost",
+            "127.0.0.1",
+            ",".join("10.0.0." + str(x) for x in range(1, 10)),
+        ]:
+            with self.assertRaises(ValueError):
+                enrich.targets(v)
+
+    def test_ports(self):
+        health = Health()
+        m = {}
+        port = {
+            "name": "ether1",
+            "running": "true",
+            "rate": "1Gbps",
+            "poe-out-status": "powered-on",
+        }
+        for n, count in enumerate([1, 2, 0, 0]):
+            health.assess(
+                [],
+                m,
+                {},
+                [],
+                {"ports": [dict(port, **{"rx-error": count})]},
+                1000 + n,
+                True,
+            )
+        self.assertEqual(m["ports"]["ether1"]["PoE"], "powered-on")
+        self.assertEqual(m["ports"]["ether1"]["history"], [(1001, "1 new errors")])

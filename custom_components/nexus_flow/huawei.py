@@ -167,6 +167,22 @@ def append_access_points(rows, entries, now):
                     reported=seen,
                     huawei_parent=key,
                     a={
+                        **{
+                            key: str(host[field])[:64]
+                            for field, key in (
+                                ("Rssi", "rssi"),
+                                ("RSSI", "rssi"),
+                                ("SignalStrength", "signal_strength"),
+                                ("Band", "band"),
+                                ("WifiBand", "band"),
+                                ("BSSID", "bssid"),
+                                ("TxRate", "tx_rate"),
+                                ("RxRate", "rx_rate"),
+                                ("AssociatedTime", "connection_time"),
+                                ("Speed", "link_speed"),
+                            )
+                            if host.get(field) is not None
+                        },
                         "mac": client,
                         "ip": addr,
                         "host_name": name,

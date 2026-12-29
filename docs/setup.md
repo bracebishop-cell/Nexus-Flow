@@ -72,6 +72,6 @@ Tested in an isolated Home Assistant Core 2026.2.3 environment with simulated en
 
 ## Internet provider
 
-Enable **Interface entities**, **Port traffic sensors** and **Route sensors** in MikroTik Extended. Check that Active WAN and the IP Address entity for that interface are enabled. A manual WAN IP or ISP name can be saved under Settings → Internet provider. Clear the IP to resume detection. Manual IP entry does not select traffic sensors. Use Source mappings for that.
+Enable **Interface entities**, **Port traffic sensors** and **Route sensors** in MikroTik Extended. Check that Active WAN and the IP Address entity for that interface are enabled. A manual WAN IP or ISP name can be saved under Settings → Internet. Clear the IP to resume detection. Manual IP entry does not select traffic sensors. Use Source mappings for that.
 
 The globe uses the same WAN measurements as the gateway. Tap it for the full IP and data source. Open More to reach Router, Mesh and Events. Analytics contains the health details. Use Reset to return to the default viewing angle if a rotated view puts links behind devices.

@@ -15,7 +15,7 @@ class NexusPanel extends HTMLElement {
                 composed: true
             })))
         }
-        frame.src = '/nexus_flow_static/index.html?v=111'
+        frame.src = '/nexus_flow_static/index.html?v=120'
         this.replaceChildren(frame)
         this._frame=frame
         this._visibility=new IntersectionObserver(([entry])=>{

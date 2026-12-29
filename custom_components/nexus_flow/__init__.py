@@ -25,6 +25,7 @@ from homeassistant.util import dt as dt_util
 
 from . import (
     discovery,
+    enrich,
     flows,
     huawei,
     insights,
@@ -106,6 +107,7 @@ SETTINGS = vol.Schema(
         vol.Optional("intel"): {
             vol.Optional("new"): bool,
             vol.Optional("watchdog"): bool,
+            vol.Optional("reverse_dns"): bool,
             vol.Optional("uptime_goal"): vol.All(
                 vol.Coerce(float), vol.Range(min=1, max=100)
             ),
@@ -216,6 +218,7 @@ class Monitor:
         self.collector = None
         self.insight = {}
         self.registry = {}
+        self.identity = enrich.Sources()
         self.last_discovery = 0
 
     async def poll(self, unused=None):
@@ -273,9 +276,26 @@ class Monitor:
         ):
             nodes[0]["ip"] = self.options["host"]
         if now - self.last_discovery >= 30:
-            self.registry = discovery.registry_info(dr.async_get(self.hass))
-            self.services = discovery.cached_services(self.hass)
+            from homeassistant.helpers import area_registry
+
+            self.registry = discovery.registry_info(
+                dr.async_get(self.hass), area_registry.async_get(self.hass)
+            )
+            self.identity.dhcp, self.identity.ble = enrich.snapshot(
+                self.hass, self.registry
+            )
+            self.services = discovery.cached_services(self.hass, self.identity.zc)
             self.last_discovery = now
+        metrics["discovery"] = self.identity.apply(
+            nodes, hosts, self.registry, effective, book, now, commit, rows
+        )
+        metrics["discovery"].update(
+            {
+                "mDNS": len(self.services),
+                "SNMP": sum(bool(v) for v in self.identity.snmp.values()),
+                "SNMP targets": len(self.identity.snmp),
+            }
+        )
         self.health.assess(nodes, metrics, effective, rows, self.tables, now, commit)
         self.probes.attach(nodes, overrides, rows, now, metric)
         metrics["archive"] = profiles.identify(
@@ -296,6 +316,8 @@ class Monitor:
                 mac = mac_key(n["mac"])
                 if mac in book and n["id"] in cfg.get("devices", {}):
                     book[mac]["entity"] = n["id"]
+        if commit:
+            enrich.retain(nodes, book, now)
         metrics["direct"] = {
             "status": self.router_state,
             "tables": list(self.tables),
@@ -633,6 +655,28 @@ async def async_setup_entry(hass, entry):
         "samples": [],
     }
     hass.data[DOMAIN] = app
+    if "zeroconf" in hass.config.components:
+        from homeassistant.components import zeroconf
+
+        app.identity.zc = await zeroconf.async_get_instance(hass)
+    if "ssdp" in hass.config.components:
+        from homeassistant.components import ssdp
+
+        @callback
+        def observed(info, change):
+            enrich.observe_ssdp(app.identity.ssdp, info, change)
+
+        entry.async_on_unload(await ssdp.async_register_callback(hass, observed))
+
+    async def refresh_identity(unused=None):
+        await app.identity.poll(hass, app.options, app.data["cfg"].get("intel", {}))
+
+    entry.async_on_unload(
+        async_track_time_interval(hass, refresh_identity, timedelta(seconds=60))
+    )
+    entry.async_create_background_task(
+        hass, refresh_identity(), "Nexus Flow device metadata"
+    )
 
     async def run_extra(unused=None):
         opts = app.data["cfg"].get("intel", {})
@@ -704,7 +748,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=111",
+        module_url=BASE + "/panel.js?v=120",
         require_admin=True,
     )
     if entry.options.get("collect"):

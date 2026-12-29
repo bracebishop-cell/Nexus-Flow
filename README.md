@@ -21,13 +21,17 @@
 
 *Skyline view with simulated devices and readings. The dashboard runs locally inside Home Assistant.*
 
-## [New in 1.1.0](releases/1.1.0.md)
+## [New in 1.2.0](releases/1.2.0.md)
+
+Check **Setup → Settings → Data sources** to see which providers are reporting. Inspect a device for product hints, connection details and the evidence behind its model. [Discovery and identity](docs/device-intelligence.md#discovery-and-identity) explains optional reverse DNS and read-only SNMP.
+
+## Network diagnostics
 
 Trace a device’s path to the ISP, inspect router ports, follow Wi-Fi roaming and review the observations behind a device match. Compare bandwidth and uptime with your plan. [Enable the optional traffic reports](docs/analytics.md#activate-the-110-reports) for conversation paths, bandwidth waterfalls, protocol estimates, the destination globe and unusual IoT traffic.
 
 ## Wiring and monitoring
 
-Route cables on separate tracks in Setup, preview 32 models and review detected fields before saving. Use **Analytics → Health** to investigate a problem, **Internet** to print a provider report and **Inventory** to review new clients. The integration exposes monitoring entities for Home Assistant automations.
+Route cables on separate tracks in Setup, preview 40 models and review detected fields before saving. Use **Analytics → Health** to investigate a problem, **Internet** to print a provider report and **Inventory** to review new clients. The integration exposes monitoring entities for Home Assistant automations.
 
 ## [Build your network](docs/network-setup.md)
 
@@ -35,7 +39,7 @@ Open **Setup** to build the network in 3D. Drag a connection from a device to it
 
 ## [Network intelligence](docs/analytics.md)
 
-**Analytics → Health** explains the health score and highlights likely causes of network trouble. Check ISP trends, client traffic, mesh links and service health. Replay a roaming event or place devices on a floor plan. Start in **Setup → Settings → Advanced sources** to configure WAN speeds and optional sensors. A separate opt-in NetFlow v5 receiver adds local and external traffic estimates.
+**Analytics → Health** explains the health score and highlights likely causes of network trouble. Check ISP trends, client traffic, mesh links and service health. Replay a roaming event or place devices on a floor plan. Start in **Setup → Settings → Internet** to configure WAN speeds and optional sensors. A separate opt-in NetFlow v5 receiver adds local and external traffic estimates.
 
 ## [Device profiles and link health](docs/device-intelligence.md)
 
@@ -101,7 +105,7 @@ Read the [configuration guide](docs/setup.md) or [troubleshooting notes](docs/tr
 
 Select the globe for WAN rates, the current address and its source. Nexus Flow looks for a unique address on the active MikroTik WAN interface. When no matching address is available it can use the public address already reported by MikroTik Cloud. The two addresses can differ behind NAT. The dashboard does not send the address to a lookup service.
 
-In **Setup → Settings → Internet provider**, enter an ISP display name and an optional WAN IP. Clear the address and save to resume automatic detection. The name defaults to ISP. These settings only affect the dashboard.
+In **Setup → Settings → Internet**, enter an ISP display name and an optional WAN IP. Clear the address and save to resume automatic detection. The name defaults to ISP. These settings only affect the dashboard.
 
 ### Choose which clients appear
 

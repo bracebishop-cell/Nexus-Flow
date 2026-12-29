@@ -92,7 +92,7 @@ function chain(i) {
     return list
 }
 
-let savedView
+let focusStart=0,savedView
 function closeCard() {
     stopFocusChecks()
     tracing=false;portChoice=""
@@ -110,6 +110,7 @@ function inspect(i) {
     if(!savedView)savedView=[scale,yaw,pitch,panX,panY]
     document.body.classList.add('focused')
     scale=1;pitch=.52;yaw=-.32
+    focusStart=performance.now();
     chosen = i;
     openId = nodes[i].id;
     $('drawer').hidden = false;
@@ -206,7 +207,11 @@ function showCard(resetForm = false) {
        'Observed online':p.since&&n.status==='Online'?duration(Math.max(0,Date.now()/1000-p.since)):undefined,
        'Previous uplink':p.previous,'Last known uplink':n.status!=='Online'?p.parent:undefined,
        'Today · estimate':p.today&&usage(p.today)})
-    $('data').innerHTML = Object.entries(rows).filter(([k, v]) => v != null && v !== '').map(([k, v]) => '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>').join('')
+    for(const [k,v] of Object.entries(n.observations||{})){
+        if(!Object.hasOwn(rows,k)&&(!Object.values(rows).includes(v)||k.startsWith('Remembered')))rows[k]=v
+    }
+    if(rows.Signal===rows['MikroTik signal'])delete rows['MikroTik signal']
+    $('data').innerHTML = Object.entries(rows).filter(([k, v]) => v != null && v !== '').map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>').join('')
     const hidden=n.role==='client' && !matches(n)
     const path=hidden?chain(nodes.findIndex(v=>v.id===n.parent)):chain(chosen)
     $('pathTitle').textContent = hidden ? 'Outside current filter' : nodes[path[0]]?.role==='isp' ? 'Connection path' : 'Partial path · uplink unassigned'
@@ -304,6 +309,7 @@ function display() {
         $(id).innerHTML=v?String(Number(v[0].toFixed(v[0]<1?3:2)))+' <em>Mbps</em>':'—'
     }
     if (openId) showCard()
+    if(tab==='Settings'&&$('sourceLive'))$('sourceLive').innerHTML=sourcePanel()
     if (tab !== 'Setup' && tab !== 'Settings' && tab !== 'Map' && !(tab==='Analytics' && [5,6].includes(lens))) other()
 }
 
@@ -424,7 +430,7 @@ function inventory(){
         const link=n.role==='router'?'Internet':parent?.name||'Unassigned'
         const hint=[link,n.inferred?'Inferred':n.link===n.medium?'':n.link].filter(Boolean).join(' · ')
         const sub=[n.role==='main'?'Main Deco':n.role==='deco'?'Satellite':n.kind,n.ip||n.mac].filter(Boolean).join(' · ')
-        const icon='<span class=glyph>'+glyph(glyphs[n.asset]||'M3 4h18v16H3zM8 12h8')+'</span>'
+        const icon='<span class=glyph>'+glyph(glyphs[n.asset]||glyphs[({32:2,33:3,34:3,35:11,36:8,37:7,38:12,39:11})[n.asset]]||'M3 4h18v16H3zM8 12h8')+'</span>'
         const name='<span class=identity><strong>'+esc(n.name)+'</strong><small>'+esc(sub)+'</small></span>'
         body+='<button class="unit" onclick="jump('+i+')">'+icon+name+badge(n)+
           '<span class=routeLine>'+mediumBadge(n)+esc(hint)+'</span>'+ratePair(n)
@@ -464,7 +470,7 @@ function classicCharts(){
     const availability=known.length?(known.filter(s=>s[1]==='Online').length*100/known.length).toFixed(1)+'%':'—'
     const charts=keys.slice(2,6).map((k,i)=>chart(ss,i,k)).join('')
     return heading('Recent readings',known.length?availability+' internet availability':'Waiting for internet samples','<div class=pills>'+[1,6,24].map(h=>'<button class="'+(h===hours?'active':'')+'" onclick="hours='+h+';other()">'+h+'h</button>').join('')+'</div>')+
-      '<div class=cards>'+(charts||'<p>Choose sensors in Setup → Settings → Monitoring.</p>')+'</div><details><summary>How these readings work</summary><p>Availability excludes unknown internet samples. Gaps indicate missing data.</p></details>'
+      '<div class=cards>'+(charts||'<p>Choose sensors in Setup → Settings → Data sources → Sensor overrides.</p>')+'</div><details><summary>How these readings work</summary><p>Availability excludes unknown internet samples. Gaps indicate missing data.</p></details>'
 }
 function timeline(){
     const events=db.events.filter(e=>eventFilter==='All'||e[2].startsWith(eventFilter))
@@ -488,11 +494,13 @@ function options(list, v) {
 }
 
 function sourcePanel(){
-    const src=db.metrics.sources||{}, counts=src.counts||{}
-    const cards=[['TP-Link Deco',counts.tplink_deco],['MikroTik Extended',counts.mikrotik_extended],['Active WAN',src.wan||'Not reported']]
-    const huawei=db.nodes.filter(n=>n.huawei)
-    if(huawei.length)cards.push(['Huawei 5G',huawei.filter(n=>n.huawei.fresh).length+' / '+huawei.length+' reporting'])
-    return '<div class="sources">'+cards.map(([k,v],j)=>'<div><small>'+k+'</small><strong>'+esc(j>=2?v:(v?v+' entities':'Not detected'))+'</strong></div>').join('')+'</div>'
+    const m=db.metrics,r=m.direct||{},counts=m.sources?.counts||{},d=m.discovery||{}
+    const cards=[['RouterOS',r.status==='Connected'?(r.tables?.length||0)+' tables':r.status||'Off'],['Traffic Flow',m.exports?.state||'Off']]
+    for(const [label,count] of [['Deco',counts.tplink_deco],['MikroTik Extended',counts.mikrotik_extended],['Huawei',db.nodes.filter(n=>n.huawei?.fresh).length]])
+        if(count)cards.push([label,count+(label==='Huawei'?' AP':' entities')])
+    if(d['SNMP targets'])cards.push(['SNMP',d.SNMP+' / '+d['SNMP targets']+' responding'])
+    return '<div class="sources">'+cards.map(([k,v])=>'<div><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>'+
+      '<p class=chips>'+Object.entries(d).filter(([k,v])=>v&&!k.startsWith('SNMP')).map(([k,v])=>'<span>'+esc(k)+' · '+esc(v)+'</span>').join('')+'</p>'
 }
 function autoHint(key){
     const detected=db.metrics.sources?.automatic?.[key] || (key==='router' && db.nodes[0]?.evidence ? db.nodes[0].entity : '')
@@ -501,14 +509,29 @@ function autoHint(key){
 function settings() {
     rev=db.revision
     const c=db.cfg,isp=db.metrics.sources.isp
-    const section=(id,label,body)=>'<details name="networkPrefs" id="'+id+'" '+(id===settingsPanel?'open':'')+'><summary>'+label+'</summary>'+body+'</details>'
-    const provider='<div class=fields><label>ISP name<input id=ispName maxlength=64 placeholder="ISP" value="'+esc(c.isp_name)+'"></label><label>WAN IP override<input id=wanIp maxlength=64 placeholder="'+esc(isp.ip||'Automatic')+'" value="'+esc(c.wan_ip)+'"></label></div><small>'+esc(isp.source)+'</small>'
-    const monitor='<p>Leave blank to use detected sensors.</p><div class=fields>'+keys.map((k,j)=>'<label>'+titles[j]+'<input list=intelIds id=m'+j+' value="'+esc(c.map[k])+'" placeholder="'+esc(autoHint(k))+'"></label>').join('')+'</div><label class=checkLine><input type=checkbox id=alerts '+(c.alerts?'checked':'')+'>Notify when equipment or critical devices are offline for two minutes</label>'
+    const a=c.intel||{}
+    const section=(id,label,hint,body)=>'<details name="networkPrefs" id="'+id+'" '+(id===settingsPanel?'open':'')+'><summary>'+label+'<small>'+esc(hint)+'</small></summary><div class=prefBody>'+body+'</div></details>'
+    const provider='<div class=fields><label>ISP name<input id=ispName maxlength=64 placeholder="Automatic" value="'+esc(c.isp_name)+'"></label><label>WAN IP override<input id=wanIp maxlength=64 placeholder="'+esc(isp.ip||'Automatic')+'" value="'+esc(c.wan_ip)+'"></label>'+
+      ['download','upload'].map(k=>'<label>Plan '+k+' · Mbps<input type=number min=0.01 max=1000000 step=any name="'+k+'" value="'+esc(a[k])+'" placeholder="Optional"></label>').join('')+'</div>'+extraSources(a)
+    const monitor='<label class=checkLine><input type=checkbox id=alerts '+(c.alerts?'checked':'')+'> Equipment or critical device offline for 2 minutes</label>'+
+      '<label class=checkLine><input type=checkbox name=fresh '+(a.new?'checked':'')+'> New client detected</label>'+sourceView()
+    const sources='<div id=sourceLive>'+sourcePanel()+'</div><a href="/config/integrations/integration/nexus_flow" target="_blank" rel="noopener">Configure RouterOS and SNMP ↗</a>'+
+      '<label class=checkLine><input type=checkbox name=reverse_dns '+(a.reverse_dns?'checked':'')+'> Look up local hostnames via reverse DNS</label><small>Uses the Home Assistant resolver for online private addresses.</small>'+
+      '<details><summary>Sensor overrides · '+keys.filter(k=>c.map[k]).length+'</summary><div class=fields>'+keys.map((k,j)=>'<label>'+titles[j]+'<input list=intelIds id=m'+j+' value="'+esc(c.map[k])+'" placeholder="'+esc(autoHint(k))+'"></label>').join('')+'</div></details>'
     $('extra').innerHTML=heading('Settings','Shared in Home Assistant','<button onclick="switchTab(tabs[3])">Back to setup</button>')+
-        sourcePanel()+'<form id=preferences oninput="this.dataset.dirty=1" data-revision="'+rev+'" onsubmit="saveIntel(event)">'+
-        section('provider','Internet provider',provider)+section('monitor','Monitoring & alerts',monitor)+section('sources','Advanced sources',sourceView())+
-        '<button class=accent>Save settings</button></form>'
-    $('preferences').querySelectorAll(':scope > details').forEach(d=>d.ontoggle=()=>{if(d.open)settingsPanel=d.id})
+      '<form id=preferences data-revision="'+rev+'" onsubmit="saveIntel(event)"><datalist id=intelIds>'+cat.map(([id,name])=>'<option value="'+esc(id)+'">'+esc(name)+'</option>').join('')+'</datalist>'+
+      section('provider','Internet',[c.isp_name||isp.source,db.metrics.sources.wan].filter(Boolean).join(' · '),provider)+
+      section('monitor','Monitoring',[c.alerts,a.new].filter(Boolean).length+' alerts enabled',monitor)+
+      section('sources','Data sources','Automatic discovery and overrides',sources)+
+      '<div class=prefSave><span role=status>Saved</span><button type=submit class=accent disabled>Save changes</button></div></form>'
+    const form=$('preferences')
+    form._nodes=db.nodes.slice()
+    form.oninput=()=>{form.dataset.dirty=1;form.querySelector('button[type=submit]').disabled=false;form.querySelector('[role=status]').textContent='Unsaved changes'}
+    const update=()=>form.elements.speed_hour.closest('label').hidden=!form.elements.speed_entity.value
+    form.elements.speed_entity.onchange=update
+    update()
+    form.addEventListener('invalid',e=>{for(let el=e.target;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true},true)
+    form.querySelectorAll(':scope > details').forEach(d=>d.ontoggle=()=>{if(d.open)settingsPanel=d.id})
 }
 
 function valid(id) {
@@ -838,6 +861,49 @@ function paintModel(o,i,offline,ctx,proj,nodes,asset,chosen,yaw,pitch,hits){
         if (cos(yaw) > 0) dot(proj([o[0], o[1] + 7, o[2] + 14]), 1.6, '#16e389')
     } else {
         const led=offline?'#944858':'#52f5c7',glow=[led,led,led]
+        if(a===32){
+            solid(0,0,0,52,3,32,metal);solid(0,3,-4,46,1,15,dark)
+            for(let z=-9;z<4;z+=4)for(let x=-20;x<=20;x+=4)solid(x,4,z,3,1,3,['#31405c','#131c29','#111925'])
+            solid(0,3,9,18,.5,10,white);solid(0,3,-15,52,33,2,metal)
+            solid(0,5,-13,49,29,1,['#886deb','#105fac','#204782'])
+            solid(0,32,-12,7,2,1,dark)
+        }
+        if(a===33||a===34){
+            const apple=a===33,w=apple?22:23,h=apple?42:46
+            solid(0,0,0,w,h,4,apple?metal:dark,'#98b9d1')
+            solid(0,1,2,w-2,h-2,1,apple?['#8573e4','#4354bb','#403579']:['#33caaa','#156681','#279ac0'])
+            solid(0,h-4,3,apple?8:2,2,1,dark)
+            for(let x=-6;x<=6;x+=4)solid(x,4,3,2.7,2.7,.6,white)
+            for(let y=0;y<3;y++)solid(apple?-6:-7,h-6-y*5,-3,4,4,1,dark,'#859bb1')
+        }
+        if(a===35){
+            solid(0,4,0,28,3,46,['#1d3741','#19323d','#0e1722'])
+            for(const x of [-12,12])for(let z=-20;z<=20;z+=3)solid(x,0,z,1,10,1,['#f6d496','#9a6c38','#81501e'])
+            solid(0,7,-6,17,4,17,metal);solid(0,7,20,9,5,7,white)
+            for(let x=-6;x<9;x+=3)solid(x,7,-18,1,1,6,metal)
+            solid(7,8,9,2,2,2,glow)
+        }
+        if(a===36){
+            solid(0,0,-9,21,4,21,metal);solid(0,3,-9,6,15,6,white)
+            solid(0,15,0,23,18,38,white);solid(0,33,3,26,2,44,white)
+            solid(0,16,20,21,16,2,dark);solid(0,19,22,10,10,2,['#516a86','#122a41','#0c1927'])
+            for(const x of [-8,8])solid(x,22,22,2,2,1,metal)
+        }
+        if(a===37||a===38){
+            solid(0,1,0,64,13,34,a===38?white:metal)
+            for(let x=-27;x<30;x+=6){
+                solid(x,4,18,5,7,2,dark)
+                solid(x,10,20,2,1,1,glow)
+                if(a===37)for(let y=5;y<=8;y+=2)solid(x,y,20,4,.5,1,metal)
+            }
+            if(a===38)for(let x=-11;x<13;x+=2)solid(x,14,0,.6,1,14,metal)
+        }
+        if(a===39){
+            solid(0,4,0,37,47,17,white);solid(0,16,9,38,19,2,dark)
+            solid(0,19,11,18,12,1,['#2fd1d7','#0c6674','#146a85'])
+            for(const x of [-13,-7,7,13])solid(x,0,0,4,5,5,metal)
+            solid(0,13,9,9,1,1,glow)
+        }
         if(a===17){ // hAP ax3
             solid(0,0,0,56,11,35,dark,'#556780')
             for(const x of [-25,25]){solid(x,5,-14,5,11,5,metal);solid(x,14,-14,4,34,4,dark,'#556887')}
@@ -1043,12 +1109,14 @@ function frame(now) {
         if(impacted.has(nodes[i].id)&&!focus&&!off(i))col='#ffad68'
         ctx.globalAlpha=dim(i)?.21:1
         path(Q, null, '#081421', focus ? 7 : 5);
+        ctx.lineDashOffset=moving&&nodes[i].medium==='Wi-Fi'&&strength>0?-time*11:0
         if (i===0) ctx.setLineDash([]);
         else if (nodes[i].inferred) ctx.setLineDash([4, 5]);
         else if (nodes[i].medium==='Wi-Fi') ctx.setLineDash([8, 5]);
         else if (!['Ethernet','Fibre'].includes(nodes[i].medium)) ctx.setLineDash([2, 5]);
         path(Q, null, col, focus ? 3 : heat&&load!=null ? 1.5+Math.min(5,load/20) : 1.6+Math.min(3.6,strength*.48));
         ctx.setLineDash([])
+        ctx.lineDashOffset=0
         const fault=off(i)||off(u)||['Down','Warning'].includes(nodes[i].health?.grade)||impacted.has(nodes[i].id)||load>=85
         if(fault){
             const pulse=1+Math.sin(time*3+i)
@@ -1065,6 +1133,10 @@ function frame(now) {
                 let t = (time / (Math.max(1,3.9-Math.log2(1+rate)*.48)+j*.2) + z / count + i * .19) % 1,
                     p = at(j ? 1 - t : t,j ? -2.4 : 2.4),
                     c = j ? blue : aqua;
+                if(moving&&count<=4)for(let step=3;step;step--){
+                    const prior=Math.max(0,t-step*.015)
+                    dot(at(j?1-prior:prior,j?-2.4:2.4),2.5-step*.35,c+['','99','66','33'][step])
+                }
                 dot(p, 5, c + '44');
                 dot(p, 2.25, c)
             }

@@ -1,4 +1,4 @@
-const modelNames=["Router", "Deco S4 / E4", "Laptop", "Phone", "TV", "Streaming box", "Tablet", "Server", "Camera", "Console", "Printer", "Smart home", "Switch", "Access point", "Desktop", "Speaker", "Generic", "MikroTik hAP ax\u00b3", "Outdoor AP", "Huawei 5G CPE", "PoE switch", "NVR / DVR", "Fibre ONT", "NAS", "UPS", "Solar inverter", "Dome camera", "Video doorbell", "Mini PC", "IoT board", "Server rack", "Wireless bridge"]
+const modelNames=["Router", "Deco S4 / E4", "Laptop", "Phone", "TV", "Streaming box", "Tablet", "Server", "Camera", "Console", "Printer", "Smart home", "Switch", "Access point", "Desktop", "Speaker", "Generic", "MikroTik hAP ax\u00b3", "Outdoor AP", "Huawei 5G CPE", "PoE switch", "NVR / DVR", "Fibre ONT", "NAS", "UPS", "Solar inverter", "Dome camera", "Video doorbell", "Mini PC", "IoT board", "Server rack", "Wireless bridge", "MacBook Pro", "iPhone", "Galaxy phone", "ESP32 DevKit", "Bullet camera", "1U rack server", "MikroTik CRS", "Wall inverter"]
 // Setup has its own camera and hit testing. It shares the Overview model renderer.
 const studio={clients:false,observer:null}
 function studioReset(){
@@ -41,7 +41,7 @@ function mountStudio(){
       '<div id=studioHint role=status></div><div class=studioTools><button id=undoPos onclick="undoPosition()">Undo</button><button onclick="clearPositions()">Auto layout</button><button id=commitPos class=accent onclick="commitPosition()">Save layout</button></div></div>'+
       '<section id=editor></section></div>'
     if(!editKey){
-        $('editor').innerHTML=readerSummary()+'<h3>Find a device</h3><input id=findNode type=search placeholder="Name, IP or MAC" oninput="filterSetup=this.value;listSetup()"><div id=equipmentList></div>'+entityChooser()
+        $('editor').innerHTML='<h3>Find a device</h3><input id=findNode type=search placeholder="Name, IP or MAC" oninput="filterSetup=this.value;listSetup()"><div id=equipmentList></div>'+entityChooser()
         $('findNode').value=filterSetup;listSetup()
     }
     const canvas=$('world')
@@ -77,7 +77,7 @@ function hookStudioForm(n,d,fresh,gateway){
         fields.asset.addEventListener('change',()=>{
             if(!fields.asset.value||!autoRole)return
             const type=Number(fields.asset.value)
-            fields.role.value=[12,20].includes(type)?'switch':[1,13,18,19,31].includes(type)?'ap':'equipment'
+            fields.role.value=[12,20,38].includes(type)?'switch':[1,13,18,19,31].includes(type)?'ap':'equipment'
             drawStudio()
         })
     }

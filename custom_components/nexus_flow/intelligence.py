@@ -143,6 +143,7 @@ def fingerprint(n):
     peer = n.get("neighbor", {})
     for label, text, weight in [
         ("Product", n.get("model"), 6),
+        ("SNMP", n.get("observations", {}).get("SNMP Description"), 5),
         ("Neighbour", peer.get("identity"), 4),
         ("DHCP", n.get("hostname"), 3),
         ("Name", n["name"], 2),
@@ -211,6 +212,7 @@ def analyze(nodes, m, cfg, mem, now, commit, checks, rows=()):
     history = mem.setdefault("observations", {})
     for n in nodes:
         fingerprint(n)
+        specialize(n)
         if n["role"] != "client":
             continue
         key = mac_key(n.get("mac")) or n["id"]
@@ -238,7 +240,7 @@ def analyze(nodes, m, cfg, mem, now, commit, checks, rows=()):
             continue
         rates = traffic[n["ip"]]
         n["external"] = [rates["download"], rates["upload"]]
-        if n["asset"] not in (8, 11, 25, 26, 27, 29):
+        if n["asset"] not in (8, 11, 25, 26, 27, 29, 35, 36, 39):
             continue
         samples = h["samples"]
         if not samples or now - samples[-1][0] >= 300:
@@ -345,3 +347,40 @@ def analyze(nodes, m, cfg, mem, now, commit, checks, rows=()):
                 key=lambda x: -x[1],
             )
             out["saturation"].append([key, round(100 * pair[0] / plan), top[:4]])
+
+
+def specialize(n):
+    import re
+
+    from .profiles import MODELS
+
+    if n.get("confidence") == "Manual":
+        return
+    for source, txt in [
+        ("Model", n.get("model")),
+        ("Reported product", n.get("observations", {}).get("UPnP model")),
+        ("SNMP", n.get("observations", {}).get("SNMP Description")),
+        ("Service", " ".join(n.get("services", []))),
+        ("Host", n.get("hostname")),
+        ("Label", n["name"]),
+    ]:
+        if not txt:
+            continue
+        for asset, pattern in [
+            (32, r"macbook[ _-]*pro"),
+            (33, r"iphone"),
+            (34, r"galaxy[ _-]*(?:[asmzf]\d|note|flip|fold)|sm-[asg]\d"),
+            (35, r"esp32"),
+            (36, r"bullet.?cam|ds-2cd2t"),
+            (37, r"poweredge.?r[36]|proliant.?dl3|1u.?server"),
+            (38, r"crs[1235]\d\d"),
+            (39, r"sunsynk|deye|pv35.?pro"),
+        ]:
+            if re.search(pattern, str(txt), re.I):
+                n.update(
+                    kind=MODELS[asset],
+                    asset=asset,
+                    confidence="High" if source == "Model" else "Likely",
+                    model_reason=source + " · " + str(txt)[:80],
+                )
+                return
