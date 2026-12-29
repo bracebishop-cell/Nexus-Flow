@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.3.2](releases/1.3.2.md)
+
+Include the Nexus Flow logo alongside the integration icon.
+
 ## [1.3.1](releases/1.3.1.md)
 
 Inspect affected paths and use live ping, port and address evidence to interpret map colours.
