@@ -21,9 +21,11 @@
 
 *Skyline view with simulated devices and readings. The dashboard runs locally inside Home Assistant.*
 
-## [Nexus AP for Huawei access points](standalone/README.md)
+## [New in 1.3.0](releases/1.3.0.md)
 
-Nexus Flow 1.2.1 supports the optional standalone Nexus AP reader. [Installation and diagnostics](standalone/README.md).
+Nexus Flow now matches compatible sensors automatically. Use **Setup → Settings → Data sources** to see the current matches. **Backup & restore** saves your layout and preferences and lets you undo a restore.
+
+[Install Nexus Data Hive via HACS](https://github.com/bracebishop-cell/Nexus-Data-Hive) for optional direct Huawei monitoring. It works independently and appears in Nexus Flow automatically.
 
 ## [New in 1.2.0](releases/1.2.0.md)
 

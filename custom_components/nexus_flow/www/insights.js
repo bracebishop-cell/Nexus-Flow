@@ -152,14 +152,14 @@ function filterAssignments(el){
 function sourceView(){
     const c=db.cfg.intel||{}
     return '<details><summary>Optional monitoring sensors</summary><small>Separate entity IDs with commas.</small>'+
-    ['VPN','Camera','Power'].map((k,i)=>'<label>'+['VPN status, handshake or speeds','Frigate camera FPS or availability','Grid status or inverter mode'][i]+'<input multiple list=intelIds name="'+k+'" value="'+esc((c[k]||[]).join(', '))+'"></label>').join('')+
-    '</details><details><summary>Link Frigate streams to devices</summary><input type=search placeholder="Find a camera or client" oninput="filterAssignments(this)">'+db.nodes.map((n,i)=>n.role!=='client'?'':'<label>'+esc(n.name)+'<input list=intelIds name="stream'+i+'" value="'+esc(c.streams?.[n.id])+'"></label>').join('')+'</details>'+
-    '<details><summary>Wi-Fi channel sensors</summary>'+db.nodes.map((n,i)=>n.role==='client'?'':'<h3>'+esc(n.name)+'</h3><div class=fields>'+['channel','channel_utilization'].map(k=>'<label>'+k.replace('_',' ')+'<input list=intelIds name="'+k+i+'" value="'+esc(c.radio?.[n.id]?.[k])+'"></label>').join('')+'</div>').join('')+'</details>'
+    ['VPN','Camera','Power'].map((k,i)=>'<label>'+['VPN status, handshake or speeds','Frigate camera FPS or availability','Grid status or inverter mode'][i]+'<input placeholder="'+esc(db.metrics.auto_settings?.[k]?.join(', ')||'Automatic')+'" multiple list=intelIds name="'+k+'" value="'+esc((c[k]||[]).join(', '))+'"></label>').join('')+
+    '</details><details><summary>Link Frigate streams to devices</summary><input type=search placeholder="Find a camera or client" oninput="filterAssignments(this)">'+db.nodes.map((n,i)=>n.role!=='client'?'':'<label>'+esc(n.name)+'<input placeholder="'+esc(db.metrics.auto_settings?.streams?.[n.id]||'Automatic')+'" list=intelIds name="stream'+i+'" value="'+esc(c.streams?.[n.id])+'"></label>').join('')+'</details>'+
+    '<details><summary>Wi-Fi channel sensors</summary>'+db.nodes.map((n,i)=>n.role==='client'?'':'<h3>'+esc(n.name)+'</h3><div class=fields>'+['channel','channel_utilization'].map(k=>'<label>'+k.replace('_',' ')+'<input placeholder="'+esc(db.metrics.auto_settings?.radio?.[n.id]?.[k]||'Automatic')+'" list=intelIds name="'+k+i+'" value="'+esc(c.radio?.[n.id]?.[k])+'"></label>').join('')+'</div>').join('')+'</details>'
 }
 async function saveIntel(e){
     e.preventDefault()
     if(Number(e.target.dataset.revision)!==db.revision)return alert('Settings changed elsewhere. Reopen Settings before saving.')
-    const f=new FormData(e.target),c={reverse_dns:f.has('reverse_dns'),new:f.has('fresh'),streams:{...db.cfg.intel?.streams},radio:{...db.cfg.intel?.radio}}
+    const f=new FormData(e.target),c={auto:f.has('auto'),reverse_dns:f.has('reverse_dns'),new:f.has('fresh'),streams:{...db.cfg.intel?.streams},radio:{...db.cfg.intel?.radio}}
     const targets=[...new Set(f.get('targets').split(',').map(x=>x.trim()).filter(Boolean))]
     if(targets.length>8||targets.some(x=>!x.startsWith('binary_sensor.')))return alert('Choose up to eight binary sensor entities.')
     c.targets=targets

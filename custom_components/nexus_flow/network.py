@@ -11,7 +11,7 @@ from .traffic import calculate
 SOURCES = {
     "manual",
     "huawei_router_5g",
-    "nexus_ap",
+    "nexus_data_hive",
     "routeros_local",
     "mikrotik_extended",
     "mikrotik_router",

@@ -24,6 +24,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import (
+    automatic,
     discovery,
     enrich,
     flows,
@@ -105,6 +106,7 @@ SETTINGS = vol.Schema(
         ),
         vol.Optional("alerts"): bool,
         vol.Optional("intel"): {
+            vol.Optional("auto"): bool,
             vol.Optional("new"): bool,
             vol.Optional("watchdog"): bool,
             vol.Optional("reverse_dns"): bool,
@@ -167,7 +169,10 @@ def records(hass):
         )
         rows.append(
             {
-                "ping_host": ping.options.get("host") if ping else None,
+                "ha_device": ent.device_id if ent else None,
+                "ping_host": (ping.options.get("host") or ping.data.get("host"))
+                if ping
+                else None,
                 "ping_key": ent.translation_key if ping else None,
                 "id": key,
                 "state": st.state,
@@ -191,7 +196,7 @@ def records(hass):
         rows,
         hass.config_entries.async_entries(huawei.DOMAIN),
         int(time()),
-        hass.config_entries.async_entries("nexus_ap"),
+        hass.config_entries.async_entries("nexus_data_hive"),
     )
     return rows
 
@@ -278,6 +283,9 @@ class Monitor:
             and probes.local(self.options.get("host"))
         ):
             nodes[0]["ip"] = self.options["host"]
+        effective, metrics["auto_settings"] = automatic.resolve(rows, nodes, effective)
+        if not nodes[0].get("ip") and cfg.get("intel", {}).get("auto", True):
+            nodes[0]["ip"] = automatic.private_host(self.hass)
         if now - self.last_discovery >= 30:
             from homeassistant.helpers import area_registry
 
@@ -330,7 +338,7 @@ class Monitor:
         }
         if commit:
             self.insight = insights.observe(
-                self.data, nodes, metrics, rows, now, dt_util.now()
+                self.data, nodes, metrics, rows, now, dt_util.now(), effective
             )
             self.radios = {n["id"]: n["radio"] for n in nodes}
             if self.insight["new"] and cfg.get("intel", {}).get("new"):
@@ -592,6 +600,7 @@ def read(hass, connection, msg):
     {
         vol.Required("type"): "nexus_flow/save",
         vol.Required("cfg"): SETTINGS,
+        vol.Optional("restore", default=False): bool,
         vol.Required("revision"): int,
     }
 )
@@ -624,6 +633,13 @@ async def save(hass, connection, msg):
     except ValueError as err:
         connection.send_error(msg["id"], "invalid_network", str(err))
         return
+    if msg["restore"]:
+        if not {"devices", "map"} <= cfg.keys():
+            connection.send_error(
+                msg["id"], "invalid_backup", "Missing device or sensor configuration"
+            )
+            return
+        app.data["before_restore"] = app.data["cfg"]
     app.data["events"][:0] = operations.changes(app.data["cfg"], cfg, int(time()))
     app.data["cfg"] = cfg
     app.data["revision"] += 1
@@ -751,7 +767,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=121",
+        module_url=BASE + "/panel.js?v=130",
         require_admin=True,
     )
     if entry.options.get("collect"):

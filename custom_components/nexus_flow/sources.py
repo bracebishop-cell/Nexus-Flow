@@ -177,6 +177,11 @@ def resolve(records, cfg):
         internet = diagnostics.get(mac, {}).get("internet_online")
         if internet:
             candidates["internet"] = internet["id"]
+    if cfg.get("intel", {}).get("auto", True):
+        from .automatic import external_ping
+
+        for field, value in external_ping(rows).items():
+            candidates.setdefault(field, value)
     mappings = {**candidates, **{k: v for k, v in cfg.get("map", {}).items() if v}}
     return (
         rows,

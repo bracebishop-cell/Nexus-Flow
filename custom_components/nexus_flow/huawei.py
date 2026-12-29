@@ -172,7 +172,7 @@ def append_access_points(rows, entries, now, standalone=()):
                 id=key,
                 entry=entry.entry_id,
                 virtual=True,
-                source="nexus_ap" if direct else DOMAIN,
+                source="nexus_data_hive" if direct else DOMAIN,
                 name=entry.title or "Huawei 5G",
                 model=readings.get("model_name", ""),
                 url=url,
@@ -217,7 +217,7 @@ def append_access_points(rows, entries, now, standalone=()):
             rows.append(
                 dict(
                     id=key + "_" + client,
-                    source="nexus_ap" if direct else DOMAIN,
+                    source="nexus_data_hive" if direct else DOMAIN,
                     entry=entry.entry_id,
                     name=name,
                     virtual=True,

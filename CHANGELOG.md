@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.3.0](releases/1.3.0.md)
+
+Automatic sensor matching, shared settings backup and restore, and Nexus Data Hive support.
+
 ## [1.2.1](releases/1.2.1.md)
 
 Add direct support for the standalone Nexus AP integration, Wi-Fi association diagnostics and dedicated bridge paths.

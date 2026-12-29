@@ -11,8 +11,8 @@ def reading(metrics, key, unit):
     return v[0] if v and v[1] == unit else None
 
 
-def observe(data, nodes, metrics, rows, now, local):
-    cfg = data["cfg"].get("intel", {})
+def observe(data, nodes, metrics, rows, now, local, effective=None):
+    cfg = (effective or data["cfg"]).get("intel", {})
     store = data.setdefault("memory", {})
     lookup = {r["id"]: r for r in rows}
     byid = {n["id"]: n for n in nodes}

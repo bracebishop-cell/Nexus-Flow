@@ -75,3 +75,13 @@ Tested in an isolated Home Assistant Core 2026.2.3 environment with simulated en
 Enable **Interface entities**, **Port traffic sensors** and **Route sensors** in MikroTik Extended. Check that Active WAN and the IP Address entity for that interface are enabled. A manual WAN IP or ISP name can be saved under Settings → Internet. Clear the IP to resume detection. Manual IP entry does not select traffic sensors. Use Source mappings for that.
 
 The globe uses the same WAN measurements as the gateway. Tap it for the full IP and data source. Open More to reach Router, Mesh and Events. Analytics contains the health details. Use Reset to return to the default viewing angle if a rotated view puts links behind devices.
+
+## Automatic setup
+
+Review **Setup → Settings → Data sources** first. Leave sensor overrides blank to use automatic matching. With a single identifiable MikroTik entry and matching enabled LAN adapter, the optional integration options form suggests the router and exporter address, local receiver address and subnet. Confirm them against the actual export source. Enter credentials locally. Listener activation and scheduled checks remain explicit choices.
+
+## Backup and restore
+
+Save your edits, then open **Setup → Settings → Backup & restore → Download backup**. Keep the JSON private. It includes configured equipment, links, addresses, dashboard positions, overrides, monitoring preferences and management URLs. Integration credentials and connection options, observed history and browser-local floor plans are separate. Keep a Home Assistant backup for those server-side settings.
+
+Use **Choose backup** with a trusted Nexus Flow JSON file up to 8 MB. Review the device counts and enabled checks. **Restore shared settings** replaces settings for all users after confirmation. **Undo last restore** keeps one previous configuration and replaces subsequent changes when applied. After moving to a new installation, check entity IDs and network addresses. Automatic mappings are recalculated against available sources.

@@ -50,7 +50,7 @@ Every 45 seconds the reader requests selected fields from DHCP leases, ARP, brid
 
 ## Huawei Router 5G Monitor in access point mode
 
-For an independent AP reader, see [Nexus AP](../standalone/README.md). The following instructions apply to the original provider.
+For an independent AP reader, see [Nexus Data Hive](https://github.com/bracebishop-cell/Nexus-Data-Hive). The following instructions apply to the original provider.
 
 Nexus Flow reads [Huawei Router 5G Monitor](https://github.com/PlayFaster/ha-huawei-router-5g-monitor) through Home Assistant. It treats each Huawei entry as an access point, leaving the MikroTik as gateway. There is no second login. The adapter reads the existing snapshot and selected sensor states. It does not call Huawei services or import SMS content.
 

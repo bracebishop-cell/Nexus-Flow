@@ -56,3 +56,7 @@ Home Assistant entities alone are sufficient for the rest of Analytics. The opti
 **Roaming.** A client keeps up to 40 observed AP changes. Only online Wi-Fi observations less than five minutes apart count. Inferred, pinned or disconnected paths break the sequence. Monitoring history is limited to 1,024 client identities and drops observations for clients unseen for seven days.
 
 **Automations.** Use the binary sensors **External checks failed**, **WAN saturation** and **Unusual IoT traffic**. Consider a sustained failure condition before notifying. Inspect the Analytics reports for evidence.
+
+## Automatic matches
+
+Nexus Flow checks available entities at runtime. A single public numeric Ping target can supply internet reachability, average latency and packet loss where those sensors exist. A uniquely named Frigate stream can supply camera FPS. Radio metrics require a matching Home Assistant device. Existing local Ping, Netwatch, VPN and power entities can supply additional observations. Review the matches under **Setup → Settings → Data sources**. A saved assignment takes precedence. Clear the assignment to allow matching again.

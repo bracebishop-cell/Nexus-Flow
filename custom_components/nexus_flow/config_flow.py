@@ -89,7 +89,21 @@ class RouterOptions(config_entries.OptionsFlowWithReload):
                     errors["base"] = "cannot_connect"
                 else:
                     return self.async_create_entry(title="", data=user_input)
-        prev = user_input or self.config_entry.options
+        from .automatic import private_host, network_defaults
+        from homeassistant.components import network
+
+        saved = self.config_entry.options
+        router = saved.get("host") or private_host(self.hass)
+        adapters = (
+            await network.async_get_adapters(self.hass)
+            if router and "network" in self.hass.config.components
+            else []
+        )
+        defaults = network_defaults(router, adapters)
+        prev = user_input or {
+            **saved,
+            **{k: v for k, v in defaults.items() if not saved.get(k)},
+        }
         return self.async_show_form(
             step_id="init",
             errors=errors,

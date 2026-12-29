@@ -70,7 +70,7 @@ function switchTab(t) {
     window.scrollTo(0,0)
     navigation()
     if(t!=='Map') fullView(false)
-    if(t==='Settings')settingsPanel='provider'
+    if(t==='Settings')settingsPanel='sources'
     $('overview').hidden = t !== 'Map';
     $('extra').hidden = t === 'Map'
     if (!db) return
@@ -165,7 +165,7 @@ function showCard(resetForm = false) {
         'Huawei update':n.huawei?.updated?stamp(n.huawei.updated):undefined,
         'Last boot':n.huawei?.uptime_timestamp?new Date(n.huawei.uptime_timestamp).toLocaleString():undefined,
         'Uptime (seconds)':n.huawei?.uptime_timestamp?undefined:n.huawei?.uptime,
-        'AP reader':n.huawei?.native?'Nexus AP':undefined,
+        'AP reader':n.huawei?.native?'Nexus Data Hive':undefined,
         'AP evidence':n.huawei?.coverage,
         'Readable tables':n.huawei?.tables?.join(' · '),
         'Verified Wi-Fi clients':n.huawei?.fresh && (n.huawei.stations||n.huawei.tables?.includes('wlan'))?n.huawei.stations:undefined,
@@ -238,7 +238,7 @@ function communicating(n) {
 }
 
 const choices=['All','Online','Active','Offline','Network equipment only']
-let mediumFilter='', mode=0, parentFilter='', search='', hours=24, eventFilter='All', settingsPanel='provider'
+let mediumFilter='', mode=0, parentFilter='', search='', hours=24, eventFilter='All', settingsPanel='sources'
 try{
     const saved=JSON.parse(localStorage.getItem('nf.view')||'{}')
     if(choices.includes(saved.mode))mode=choices.indexOf(saved.mode)
@@ -317,7 +317,7 @@ function display() {
         $(id).innerHTML=v?String(Number(v[0].toFixed(v[0]<1?3:2)))+' <em>Mbps</em>':'—'
     }
     if (openId) showCard()
-    if(tab==='Settings'&&$('sourceLive'))$('sourceLive').innerHTML=sourcePanel()
+    if(tab==='Settings'&&$('sourceLive')&&!$('matchedSensors')?.open)$('sourceLive').innerHTML=sourcePanel()
     if (tab !== 'Setup' && tab !== 'Settings' && tab !== 'Map' && !(tab==='Analytics' && [5,6].includes(lens))) other()
 }
 
@@ -507,8 +507,12 @@ function sourcePanel(){
     for(const [label,count] of [['Deco',counts.tplink_deco],['MikroTik Extended',counts.mikrotik_extended],['Huawei',db.nodes.filter(n=>n.huawei?.fresh&&!n.huawei.native).length]])
         if(count)cards.push([label,count+(label==='Huawei'?' AP':' entities')])
     if(d['SNMP targets'])cards.push(['SNMP',d.SNMP+' / '+d['SNMP targets']+' responding'])
-    for(const n of db.nodes.filter(n=>n.huawei?.native))cards.push([n.name,n.huawei.fresh?n.huawei.coverage:'Nexus AP · stale'])
-    return '<div class="sources">'+cards.map(([k,v])=>'<div><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>'+
+    for(const n of db.nodes.filter(n=>n.huawei?.native))cards.push([n.name,n.huawei.fresh?n.huawei.coverage:'Nexus Data Hive · stale'])
+    const active=Object.entries(m.auto_settings||{}).map(([k,v])=>[k, Object.values(v).flatMap(x=>typeof x==='object'?Object.values(x):[x])])
+    const mapped=Object.entries(m.sources?.automatic||{}).filter(([k])=>!db.cfg.map?.[k])
+    const summary=[...mapped.map(([k,id])=>[titles[keys.indexOf(k)]||k,id]),...active.map(([k,ids])=>[({radio:'Radio',streams:'Camera links',targets:'Reachability'})[k]||k,ids.join(', ')])]
+    const list=summary.length?'<details id=matchedSensors><summary>Automatic matches · '+summary.length+'</summary>'+summary.map(([k,id])=>'<p><b>'+esc(k)+'</b><br><small>'+esc(id)+'</small></p>').join('')+'</details>':''
+    return list+'<div class="sources">'+cards.map(([k,v])=>'<div><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>'+
       '<p class=chips>'+Object.entries(d).filter(([k,v])=>v&&!k.startsWith('SNMP')).map(([k,v])=>'<span>'+esc(k)+' · '+esc(v)+'</span>').join('')+'</p>'
 }
 function autoHint(key){
@@ -520,18 +524,19 @@ function settings() {
     const c=db.cfg,isp=db.metrics.sources.isp
     const a=c.intel||{}
     const section=(id,label,hint,body)=>'<details name="networkPrefs" id="'+id+'" '+(id===settingsPanel?'open':'')+'><summary>'+label+'<small>'+esc(hint)+'</small></summary><div class=prefBody>'+body+'</div></details>'
-    const provider='<div class=fields><label>ISP name<input id=ispName maxlength=64 placeholder="Automatic" value="'+esc(c.isp_name)+'"></label><label>WAN IP override<input id=wanIp maxlength=64 placeholder="'+esc(isp.ip||'Automatic')+'" value="'+esc(c.wan_ip)+'"></label>'+
-      ['download','upload'].map(k=>'<label>Plan '+k+' · Mbps<input type=number min=0.01 max=1000000 step=any name="'+k+'" value="'+esc(a[k])+'" placeholder="Optional"></label>').join('')+'</div>'+extraSources(a)
+    const provider='<small>Leave blank for automatic WAN detection. Plan speeds are optional and only needed for plan comparisons.</small><div class=fields><label>ISP name<input id=ispName maxlength=64 placeholder="Automatic" value="'+esc(c.isp_name)+'"></label><label>WAN IP override<input id=wanIp maxlength=64 placeholder="'+esc(isp.ip||'Automatic')+'" value="'+esc(c.wan_ip)+'"></label>'+
+      ['download','upload'].map(k=>'<label>Plan '+k+' · Mbps<input type=number min=0.01 max=1000000 step=any name="'+k+'" value="'+esc(a[k])+'" placeholder="Optional"></label>').join('')+'</div><details><summary>Internet checks and schedules</summary>'+extraSources(a)+'</details>'
     const monitor='<label class=checkLine><input type=checkbox id=alerts '+(c.alerts?'checked':'')+'> Equipment or critical device offline for 2 minutes</label>'+
       '<label class=checkLine><input type=checkbox name=fresh '+(a.new?'checked':'')+'> New client detected</label>'+sourceView()
-    const sources='<div id=sourceLive>'+sourcePanel()+'</div><a href="/config/integrations/integration/nexus_flow" target="_blank" rel="noopener">Configure RouterOS and SNMP ↗</a>'+
+    const sources='<label class=checkLine><input type=checkbox name=auto '+(a.auto!==false?'checked':'')+'> Automatically match available sensors</label><small>Manual assignments take priority. Clear a field to resume matching.</small><div id=sourceLive>'+sourcePanel()+'</div><a href="/config/integrations/integration/nexus_flow" target="_blank" rel="noopener">Configure RouterOS and SNMP ↗</a>'+
       '<label class=checkLine><input type=checkbox name=reverse_dns '+(a.reverse_dns?'checked':'')+'> Look up local hostnames via reverse DNS</label><small>Uses the Home Assistant resolver for online private addresses.</small>'+
       '<details><summary>Sensor overrides · '+keys.filter(k=>c.map[k]).length+'</summary><div class=fields>'+keys.map((k,j)=>'<label>'+titles[j]+'<input list=intelIds id=m'+j+' value="'+esc(c.map[k])+'" placeholder="'+esc(autoHint(k))+'"></label>').join('')+'</div></details>'
     $('extra').innerHTML=heading('Settings','Shared in Home Assistant','<button onclick="switchTab(tabs[3])">Back to setup</button>')+
       '<form id=preferences data-revision="'+rev+'" onsubmit="saveIntel(event)"><datalist id=intelIds>'+cat.map(([id,name])=>'<option value="'+esc(id)+'">'+esc(name)+'</option>').join('')+'</datalist>'+
+      section('sources','Data sources',a.auto===false?'Manual overrides':'Automatic matching on',sources)+
       section('provider','Internet',[c.isp_name||isp.source,db.metrics.sources.wan].filter(Boolean).join(' · '),provider)+
       section('monitor','Monitoring',[c.alerts,a.new].filter(Boolean).length+' alerts enabled',monitor)+
-      section('sources','Data sources','Automatic discovery and overrides',sources)+
+      backupSection()+
       '<div class=prefSave><span role=status>Saved</span><button type=submit class=accent disabled>Save changes</button></div></form>'
     const form=$('preferences')
     form._nodes=db.nodes.slice()
@@ -561,13 +566,13 @@ function saveMetrics(intel) {
     return save(c, rev)
 }
 
-async function save(cfg, revision = db.revision) {
+async function save(cfg, revision = db.revision, restore=false) {
     if (busy) return alert('Refreshing data. Please retry in a moment.')
     busy = true
     try {
         let r = await call({
             type: 'nexus_flow/save',
-            cfg,
+            cfg,restore,
             revision
         });
         cat = r.catalog;
