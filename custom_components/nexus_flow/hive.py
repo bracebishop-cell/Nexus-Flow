@@ -1,9 +1,10 @@
 """Reconcile field-level observations without joining devices by IP or name."""
 
+import re
 from collections import defaultdict
 from ipaddress import ip_address
-from .sources import mac_key, _mik_key
-import re
+
+from .sources import _mik_key, mac_key
 
 EQUIPMENT = {
     "switch": (12, "Switch"),
@@ -192,7 +193,11 @@ def fuse(nodes, records, hosts, devices, now, online, metric):
             elif field == "parent":
                 if value == "none":
                     n["parent"] = ""
-                elif value in infrastructure.values() or value == "gateway":
+                elif (
+                    value in infrastructure.values()
+                    or value in aps.values()
+                    or value == "gateway"
+                ):
                     n["parent"] = value
                 if n["parent"] == value:
                     n.pop("inferred", None)

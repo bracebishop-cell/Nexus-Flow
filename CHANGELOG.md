@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.2.1](releases/1.2.1.md)
+
+Add direct support for the standalone Nexus AP integration, Wi-Fi association diagnostics and dedicated bridge paths.
+
 ## [1.2.0](https://github.com/bracebishop-cell/Nexus-Flow/releases/tag/1.2.0)
 
 Add local discovery, optional reverse DNS and SNMP, extra port and Wi-Fi evidence, eight models and updated motion. Consolidate settings into three sections. [Upgrade guide](releases/1.2.0.md).

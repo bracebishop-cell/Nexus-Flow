@@ -1,0 +1,45 @@
+{
+  "title": "Nexus AP",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect a Huawei access point",
+        "description": "Enter the AP's private LAN address. Prefer HTTPS with a trusted certificate. Plain HTTP is unencrypted. Use the local web login. Pause other Huawei polling integrations to avoid session conflicts.",
+        "data": {
+          "host": "AP address or URL",
+          "username": "Web username",
+          "password": "Web password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Connect a Huawei access point",
+        "description": "Enter the AP's private LAN address. Prefer HTTPS with a trusted certificate. Plain HTTP is unencrypted. Use the local web login. Pause other Huawei polling integrations to avoid session conflicts.",
+        "data": {
+          "host": "AP address or URL",
+          "username": "Web username",
+          "password": "Web password"
+        }
+      },
+      "reconfigure": {
+        "title": "Connect a Huawei access point",
+        "description": "Enter the AP's private LAN address. Prefer HTTPS with a trusted certificate. Plain HTTP is unencrypted. Use the local web login. Pause other Huawei polling integrations to avoid session conflicts.",
+        "data": {
+          "host": "AP address or URL",
+          "username": "Web username",
+          "password": "Web password"
+        }
+      }
+    },
+    "error": {
+      "address": "Use a private IPv4 address, optionally with http:// or https:// and a port.",
+      "invalid_auth": "Login rejected or locked. Check the credentials and wait before retrying.",
+      "cannot_connect": "No compatible response. Check the AP web address, certificate and active sessions."
+    },
+    "abort": {
+      "already_configured": "This AP is already configured.",
+      "different_device": "The MAC belongs to a different AP.",
+      "reauth_successful": "Login updated.",
+      "reconfigure_successful": "Settings updated."
+    }
+  }
+}

@@ -52,19 +52,72 @@ def station_list(data):
                 yield host
 
 
-def append_access_points(rows, entries, now):
+def append_access_points(rows, entries, now, standalone=()):
     """Use only current wireless associations. LAN tables can include the whole LAN."""
+    from types import SimpleNamespace
+
+    entries = list(entries)
+    native = {}
+    for ap in standalone:
+        co = getattr(ap, "runtime_data", None)
+        state = getattr(co, "data", None)
+        if not isinstance(state, dict) or not state.get("last_updated"):
+            continue
+        mac = mac_key(state.get("mac") or ap.data.get("ap_mac"))
+        host = ap.data["host"]
+        old = next(
+            (
+                e
+                for e in entries
+                if e.entry_id == ap.data.get("map_id")
+                or (mac and mac_key(e.unique_id) == mac)
+                or (
+                    not mac_key(e.unique_id)
+                    and str(e.options.get("host") or e.data.get("host", "")).rstrip("/")
+                    == host
+                )
+            ),
+            None,
+        )
+        key = old.entry_id if old else ap.data.get("map_id", ap.entry_id)
+        if old:
+            entries.remove(old)
+        native[key] = state
+        adapter = SimpleNamespace(
+            data={"wlan_host_list": {"Hosts": {"Host": state.get("stations", [])}}},
+            last_update_success=co.last_update_success,
+            last_update_success_time=state["last_updated"],
+        )
+        entries.append(
+            SimpleNamespace(
+                entry_id=key,
+                unique_id=mac,
+                title=ap.title,
+                options={},
+                data={"host": host},
+                runtime_data=adapter,
+            )
+        )
     groups = defaultdict(list)
     for row in rows:
         if row["source"] == DOMAIN:
             groups[row.get("entry")].append(row)
     for entry in entries:
-        source = groups.get(entry.entry_id, [])
+        direct = native.get(entry.entry_id)
+        source = [] if direct else groups.get(entry.entry_id, [])
         coordinator = getattr(entry, "runtime_data", None)
         data = getattr(coordinator, "data", None)
         if not source and not isinstance(data, dict):
             continue
-        readings = {}
+        readings = (
+            {
+                k: direct[k]
+                for k in FIELDS
+                if k != "last_updated" and direct.get(k) is not None
+            }
+            if direct
+            else {}
+        )
         trackers = {}
         key = "huawei_ap." + entry.entry_id
         mac = mac_key(entry.unique_id)
@@ -108,12 +161,18 @@ def append_access_points(rows, entries, now):
         ):
             url = f"{address.scheme}://{address.netloc}"
         info = dict(readings, updated=seen, fresh=bool(fresh))
+        if direct:
+            info.update(
+                coverage=direct.get("coverage"),
+                tables=direct.get("tables"),
+                native=True,
+            )
         rows.append(
             dict(
                 id=key,
                 entry=entry.entry_id,
                 virtual=True,
-                source=DOMAIN,
+                source="nexus_ap" if direct else DOMAIN,
                 name=entry.title or "Huawei 5G",
                 model=readings.get("model_name", ""),
                 url=url,
@@ -158,7 +217,7 @@ def append_access_points(rows, entries, now):
             rows.append(
                 dict(
                     id=key + "_" + client,
-                    source=DOMAIN,
+                    source="nexus_ap" if direct else DOMAIN,
                     entry=entry.entry_id,
                     name=name,
                     virtual=True,
@@ -190,3 +249,47 @@ def append_access_points(rows, entries, now):
                     },
                 )
             )
+
+
+def bridge_paths(nodes, hosts, overrides, now):
+    """List same-port peers. Only infer a path through a confirmed dedicated AP port."""
+    ports = defaultdict(list)
+    for node in nodes:
+        h = hosts.get(mac_key(node.get("mac")), {})
+        if not h.get("bridge_port") or (
+            now and h.get("observed") and now - h["observed"] > 120
+        ):
+            continue
+        ports[h.get("bridge"), h["bridge_port"], h.get("vlan")].append(node)
+    for (_, port, _), group in ports.items():
+        equipment = [x for x in group if x["role"] != "client"]
+        for ap in equipment:
+            if not ap.get("huawei") or ap["role"] != "ap":
+                continue
+            peers = [
+                x for x in group if x["role"] == "client" and x["status"] == "Online"
+            ]
+            ap["huawei"]["shared"] = [x["name"] for x in peers][:32]
+            if (
+                len(equipment) != 1
+                or ap.get("dedicated") != port
+                or ap["parent"] != "gateway"
+                or ap["status"] != "Online"
+            ):
+                continue
+            for n in peers:
+                if (
+                    n.get("parent") not in ("", "gateway")
+                    or n.get("hive", {}).get("parent")
+                    or n.get("neighbor_port")
+                    or any(
+                        overrides.get(k, {}).get("parent")
+                        for k in (n["id"], n.get("also"))
+                    )
+                ):
+                    continue
+                n["parent"] = ap["id"]
+                n["inferred"] = (
+                    f"Shared dedicated MikroTik port {port} · medium unconfirmed"
+                )
+                n["uplink_source"] = n["inferred"]

@@ -188,7 +188,10 @@ def records(hass):
         )
     live_clients(rows, hass.data.get("tplink_deco"))
     huawei.append_access_points(
-        rows, hass.config_entries.async_entries(huawei.DOMAIN), int(time())
+        rows,
+        hass.config_entries.async_entries(huawei.DOMAIN),
+        int(time()),
+        hass.config_entries.async_entries("nexus_ap"),
     )
     return rows
 
@@ -748,7 +751,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=120",
+        module_url=BASE + "/panel.js?v=121",
         require_admin=True,
     )
     if entry.options.get("collect"):

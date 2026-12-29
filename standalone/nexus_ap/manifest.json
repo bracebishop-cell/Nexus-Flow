@@ -1,0 +1,12 @@
+{
+  "domain": "nexus_ap",
+  "name": "Nexus AP",
+  "version": "1.0.0",
+  "codeowners": ["@bracebishop-cell"],
+  "config_flow": true,
+  "documentation": "https://github.com/bracebishop-cell/Nexus-Flow/tree/main/standalone",
+  "issue_tracker": "https://github.com/bracebishop-cell/Nexus-Flow/issues",
+  "integration_type": "hub",
+  "iot_class": "local_polling",
+  "requirements": ["huawei-lte-api>=1.11.0,<4"]
+}

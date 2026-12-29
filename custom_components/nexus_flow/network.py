@@ -4,13 +4,14 @@ import math
 import re
 from urllib.parse import urlsplit
 
-from .traffic import calculate
 from . import hive
 from .sources import enrich, mac_key, resolve
+from .traffic import calculate
 
 SOURCES = {
     "manual",
     "huawei_router_5g",
+    "nexus_ap",
     "routeros_local",
     "mikrotik_extended",
     "mikrotik_router",
@@ -342,9 +343,9 @@ def build(records, cfg, hosts=None, now=0, tables=None):
     for r in records:
         if "huawei" not in r:
             continue
-        ap = seen.get(mac_key(r["a"]["mac"])) or next(
-            (x for x in devices if x["id"] == r["id"]), None
-        )
+        ap = (
+            seen.get(mac_key(r["a"]["mac"])) if mac_key(r["a"]["mac"]) else None
+        ) or next((x for x in devices if x["id"] == r["id"]), None)
         if ap and ap is not gateway:
             ap.update(
                 huawei=r["huawei"],
@@ -367,7 +368,7 @@ def build(records, cfg, hosts=None, now=0, tables=None):
         if not url_ok(d["url"]):
             d["url"] = ""
     devices = [d for d in devices if d["role"] != "ignore"]
-    from .intelligence import topology, neighbor_roles
+    from .intelligence import neighbor_roles, topology
 
     neighbor_roles(devices, tables or {}, overrides)
     network = {d["id"]: d for d in devices if d["role"] != "client"}
@@ -486,5 +487,8 @@ def build(records, cfg, hosts=None, now=0, tables=None):
             n["port_rates"] = [
                 ports[name].get(direction + "_rate") for direction in ("tx", "rx")
             ]
+    from .huawei import bridge_paths
+
+    bridge_paths(devices, hosts or {}, overrides, now)
     calculate(devices, metrics, overrides, byid, metric)
     return devices, metrics

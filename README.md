@@ -21,6 +21,10 @@
 
 *Skyline view with simulated devices and readings. The dashboard runs locally inside Home Assistant.*
 
+## [Nexus AP for Huawei access points](standalone/README.md)
+
+Nexus Flow 1.2.1 supports the optional standalone Nexus AP reader. [Installation and diagnostics](standalone/README.md).
+
 ## [New in 1.2.0](releases/1.2.0.md)
 
 Check **Setup → Settings → Data sources** to see which providers are reporting. Inspect a device for product hints, connection details and the evidence behind its model. [Discovery and identity](docs/device-intelligence.md#discovery-and-identity) explains optional reverse DNS and read-only SNMP.

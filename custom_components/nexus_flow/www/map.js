@@ -165,7 +165,12 @@ function showCard(resetForm = false) {
         'Huawei update':n.huawei?.updated?stamp(n.huawei.updated):undefined,
         'Last boot':n.huawei?.uptime_timestamp?new Date(n.huawei.uptime_timestamp).toLocaleString():undefined,
         'Uptime (seconds)':n.huawei?.uptime_timestamp?undefined:n.huawei?.uptime,
-        'Reported hosts':n.huawei?.total_connected,
+        'AP reader':n.huawei?.native?'Nexus AP':undefined,
+        'AP evidence':n.huawei?.coverage,
+        'Readable tables':n.huawei?.tables?.join(' · '),
+        'Verified Wi-Fi clients':n.huawei?.fresh && (n.huawei.stations||n.huawei.tables?.includes('wlan'))?n.huawei.stations:undefined,
+        'Also seen on this bridge port':n.huawei?.shared?.join(', '),
+        'LAN records':n.huawei?.total_connected,
         'Reported wired':n.huawei?.wired_connected,
         'Reported Wi-Fi':n.huawei?.wifi_users,
         '2.4 GHz radio':n.huawei?.wifi24g_status,
@@ -186,7 +191,10 @@ function showCard(resetForm = false) {
         delete rows.Download;
         delete rows['Router client RX']; delete rows['Router client TX']; delete rows.Upload
     }
-    if (n.role !== 'client' && n.role!=='isp') rows['Mapped online clients'] = db.nodes.filter(v => v.parent === n.id && v.role === 'client' && v.status === 'Online').length
+    if (n.role !== 'client' && n.role!=='isp') {
+        const linked=db.nodes.filter(v=>v.parent===n.id)
+        rows['Direct devices · online / total']=linked.filter(v=>v.status==='Online').length+' / '+linked.length
+    }
     if(n.role==='router')rows['Active WAN']=db.metrics.sources?.wan;
     if (n.role === 'router') keys.slice(6).forEach((k, i) => rows[titles[i + 6]] = fmt(db.metrics[k]))
     if(n.role==='isp') rows={Internet:n.status,'WAN IP':n.ip||'Unavailable','Address source':n.evidence,'Active interface':db.metrics.sources.wan||'Unknown'}
@@ -496,9 +504,10 @@ function options(list, v) {
 function sourcePanel(){
     const m=db.metrics,r=m.direct||{},counts=m.sources?.counts||{},d=m.discovery||{}
     const cards=[['RouterOS',r.status==='Connected'?(r.tables?.length||0)+' tables':r.status||'Off'],['Traffic Flow',m.exports?.state||'Off']]
-    for(const [label,count] of [['Deco',counts.tplink_deco],['MikroTik Extended',counts.mikrotik_extended],['Huawei',db.nodes.filter(n=>n.huawei?.fresh).length]])
+    for(const [label,count] of [['Deco',counts.tplink_deco],['MikroTik Extended',counts.mikrotik_extended],['Huawei',db.nodes.filter(n=>n.huawei?.fresh&&!n.huawei.native).length]])
         if(count)cards.push([label,count+(label==='Huawei'?' AP':' entities')])
     if(d['SNMP targets'])cards.push(['SNMP',d.SNMP+' / '+d['SNMP targets']+' responding'])
+    for(const n of db.nodes.filter(n=>n.huawei?.native))cards.push([n.name,n.huawei.fresh?n.huawei.coverage:'Nexus AP · stale'])
     return '<div class="sources">'+cards.map(([k,v])=>'<div><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>'+
       '<p class=chips>'+Object.entries(d).filter(([k,v])=>v&&!k.startsWith('SNMP')).map(([k,v])=>'<span>'+esc(k)+' · '+esc(v)+'</span>').join('')+'</p>'
 }
