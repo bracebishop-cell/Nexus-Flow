@@ -48,7 +48,7 @@ function previewConfig(cfg,title){
     line(title)
     line(after.length+' configured devices · '+after.filter(id=>!before.includes(id)).length+' added · '+before.filter(id=>!after.includes(id)).length+' removed · '+Object.keys(cfg.positions||{}).length+' layout positions')
     const a=cfg.intel||{}
-    const active=[cfg.alerts&&'offline alerts',a.new&&'new client alerts',a.watchdog&&'internet checks',a.reverse_dns&&'reverse DNS',a.dns&&'DNS checks',a.speed_entity&&'scheduled speed tests',Object.values(cfg.devices).some(d=>d.ping)&&'device pings'].filter(Boolean)
+    const active=[a.auto_ping!==false&&'automatic link checks',cfg.alerts&&'offline alerts',a.new&&'new client alerts',a.watchdog&&'internet checks',a.reverse_dns&&'reverse DNS',a.dns&&'DNS checks',a.speed_entity&&'scheduled speed tests',Object.values(cfg.devices).some(d=>d.ping)&&'device pings'].filter(Boolean)
     line('Enabled checks and alerts · '+(active.join(', ')||'none'))
     line('This replaces shared settings for all users. Only restore a file you trust. The previous settings will be saved for undo.')
     const apply=document.createElement('button')

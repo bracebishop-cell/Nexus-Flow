@@ -22,3 +22,8 @@ for(const samples of [[null,null,null],[1,null,3],[110,111,112]]){
 ctx.Date.now=()=>190001
 assert.equal(ctx.assessed(n),'Unknown')
 console.log('Link evidence passed')
+observe([null,null,null])
+assert.equal(ctx.assessed(n),'Warning')
+const fresh={...n,probe:{automatic:true,ts:191},health:{grade:'OK',data:['HA path loss 0 %']}}
+assert.equal(ctx.assessed(fresh),'OK')
+assert.equal(ctx.healthColor(fresh),'#52e5a4')

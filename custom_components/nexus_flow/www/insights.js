@@ -159,7 +159,7 @@ function sourceView(){
 async function saveIntel(e){
     e.preventDefault()
     if(Number(e.target.dataset.revision)!==db.revision)return alert('Settings changed elsewhere. Reopen Settings before saving.')
-    const f=new FormData(e.target),c={auto:f.has('auto'),reverse_dns:f.has('reverse_dns'),new:f.has('fresh'),streams:{...db.cfg.intel?.streams},radio:{...db.cfg.intel?.radio}}
+    const f=new FormData(e.target),c={auto_ping:f.has('auto_ping'),auto:f.has('auto'),reverse_dns:f.has('reverse_dns'),new:f.has('fresh'),streams:{...db.cfg.intel?.streams},radio:{...db.cfg.intel?.radio}}
     const targets=[...new Set(f.get('targets').split(',').map(x=>x.trim()).filter(Boolean))]
     if(targets.length>8||targets.some(x=>!x.startsWith('binary_sensor.')))return alert('Choose up to eight binary sensor entities.')
     c.targets=targets

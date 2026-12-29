@@ -1,4 +1,4 @@
-"""Bounded, administrator-selected local ICMP measurements."""
+"""Bounded, scheduled and focused local ICMP measurements."""
 
 import asyncio
 from time import time, monotonic
@@ -157,6 +157,75 @@ class Probes:
     def __init__(self):
         self.results = {}
         self.busy = False
+        self.auto_busy = False
+        self.targets = {}
+        self.recent = {}
+        self.attempts = {}
+
+    async def run_auto(self):
+        """Rotate the oldest known paths first, sharing results across panels."""
+        if self.auto_busy:
+            return
+        self.auto_busy = True
+        try:
+            now = monotonic()
+            due = sorted(
+                (
+                    key
+                    for key in self.targets
+                    if key not in self.attempts or now - self.attempts[key] >= 55
+                ),
+                key=lambda key: self.attempts.get(key, -1),
+            )[:12]
+            pool = asyncio.Semaphore(4)
+
+            async def read(key, path):
+                async with pool:
+                    if self.targets.get(key) != path:
+                        return
+                    self.attempts[key] = now
+                    result = await measure(path[0], 3)
+                    if self.targets.get(key) == path:
+                        self.recent[key] = dict(
+                            result, ip=path[0], ts=int(time()), automatic=True
+                        )
+
+            await asyncio.gather(*(read(k, self.targets[k]) for k in due))
+        finally:
+            self.auto_busy = False
+
+    def refresh_paths(self, nodes, opts, counts, enabled):
+        paths = {}
+        for n in nodes if enabled else ():
+            key, ip = n["id"], n.get("ip")
+            opt = opts.get(key, opts.get(n.get("also"), {}))
+            if (
+                not ip
+                or counts[ip] != 1
+                or not local(ip)
+                or n.get("address_conflict")
+                or opt.get("ping")
+                or (opt.get("latency_sensor") and opt.get("loss_sensor"))
+                or (
+                    n.get("role") == "client"
+                    and n.get("status") != "Online"
+                    and not n.get("arp_match")
+                )
+            ):
+                continue
+            paths[key] = (
+                ip,
+                mac_key(n.get("mac")),
+                n.get("parent"),
+                n.get("observed_port"),
+                n.get("health", {}).get("port"),
+                n.get("link"),
+            )
+        for key, path in self.targets.items():
+            if paths.get(key) != path:
+                self.attempts.pop(key, None)
+                self.recent.pop(key, None)
+        self.targets = paths
 
     async def run(self, opts):
         if self.busy:
@@ -182,11 +251,12 @@ class Probes:
         finally:
             self.busy = False
 
-    def attach(self, nodes, opts, rows, now, metric):
+    def attach(self, nodes, opts, rows, now, metric, enabled=True):
         from collections import Counter
 
         lookup = {r["id"]: r for r in rows}
         counts = Counter(n.get("ip") for n in nodes)
+        self.refresh_paths(nodes, opts, counts, enabled)
         automatic = {}
         for row in rows:
             ip = row.get("ping_host")
@@ -214,7 +284,7 @@ class Probes:
             if not old or old["reported"] < row["reported"]:
                 automatic[ip, field] = row
         for n in nodes:
-            o = opts.get(n["id"], {})
+            o = opts.get(n["id"], opts.get(n.get("also"), {}))
             result = self.results.get(n["id"], {})
             p = {}
             if o.get("ping"):
@@ -222,6 +292,9 @@ class Probes:
                     p = dict(result)
                 else:
                     p["error"] = "Waiting for ICMP"
+            elif recent := self.recent.get(n["id"]):
+                if 0 <= now - recent["ts"] < 150:
+                    p = dict(recent)
             for k, unit in (("latency", "ms"), ("loss", "%")):
                 sensor = o.get(k + "_sensor") or automatic.get(
                     (n.get("ip"), k), {}
@@ -233,7 +306,11 @@ class Probes:
                     and not r["a"].get("restored")
                     and pair[1] == unit
                     and (k != "loss" or pair[0] <= 100)
-                    and (not p.get("ts") or (r.get("reported") or 0) > p["ts"])
+                    and (
+                        not p.get("ts")
+                        or (p.get("automatic") and o.get(k + "_sensor"))
+                        or (r.get("reported") or 0) > p["ts"]
+                    )
                 ):
                     p[k] = pair[0]
                     p[k + "_source"] = sensor

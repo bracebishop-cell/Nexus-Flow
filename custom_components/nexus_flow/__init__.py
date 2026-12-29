@@ -107,6 +107,7 @@ SETTINGS = vol.Schema(
         vol.Optional("alerts"): bool,
         vol.Optional("intel"): {
             vol.Optional("auto"): bool,
+            vol.Optional("auto_ping"): bool,
             vol.Optional("new"): bool,
             vol.Optional("watchdog"): bool,
             vol.Optional("reverse_dns"): bool,
@@ -307,9 +308,21 @@ class Monitor:
                 "SNMP targets": len(self.identity.snmp),
             }
         )
+        # Resolve the same RouterOS fallback as the profile view before
+        # duplicate address checks and path sampling.
+        for node in nodes:
+            if not node.get("ip"):
+                node["ip"] = hosts.get(mac_key(node.get("mac")), {}).get("ip") or ""
         probes.match_addresses(nodes, self.tables, now - self.table_time)
         self.health.assess(nodes, metrics, effective, rows, self.tables, now, commit)
-        self.probes.attach(nodes, overrides, rows, now, metric)
+        self.probes.attach(
+            nodes,
+            overrides,
+            rows,
+            now,
+            metric,
+            cfg.get("intel", {}).get("auto_ping", True),
+        )
         metrics["archive"] = profiles.identify(
             nodes,
             rows,
@@ -768,7 +781,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=131",
+        module_url=BASE + "/panel.js?v=133",
         require_admin=True,
     )
     if entry.options.get("collect"):
@@ -791,6 +804,16 @@ async def async_setup_entry(hass, entry):
             async_track_time_interval(hass, app.poll, timedelta(seconds=45))
         )
     app.tick()
+
+    async def automatic_paths(unused=None):
+        await app.probes.run_auto()
+
+    entry.async_on_unload(
+        async_track_time_interval(hass, automatic_paths, timedelta(seconds=15))
+    )
+    entry.async_create_background_task(
+        hass, automatic_paths(), "Nexus Flow link health"
+    )
     await hass.config_entries.async_forward_entry_setups(
         entry, ["sensor", "binary_sensor"]
     )

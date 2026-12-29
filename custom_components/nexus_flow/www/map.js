@@ -527,7 +527,8 @@ function settings() {
     const section=(id,label,hint,body)=>'<details name="networkPrefs" id="'+id+'" '+(id===settingsPanel?'open':'')+'><summary>'+label+'<small>'+esc(hint)+'</small></summary><div class=prefBody>'+body+'</div></details>'
     const provider='<small>Leave blank for automatic WAN detection. Plan speeds are optional and only needed for plan comparisons.</small><div class=fields><label>ISP name<input id=ispName maxlength=64 placeholder="Automatic" value="'+esc(c.isp_name)+'"></label><label>WAN IP override<input id=wanIp maxlength=64 placeholder="'+esc(isp.ip||'Automatic')+'" value="'+esc(c.wan_ip)+'"></label>'+
       ['download','upload'].map(k=>'<label>Plan '+k+' · Mbps<input type=number min=0.01 max=1000000 step=any name="'+k+'" value="'+esc(a[k])+'" placeholder="Optional"></label>').join('')+'</div><details><summary>Internet checks and schedules</summary>'+extraSources(a)+'</details>'
-    const monitor='<label class=checkLine><input type=checkbox id=alerts '+(c.alerts?'checked':'')+'> Equipment or critical device offline for 2 minutes</label>'+
+    const monitor='<label class=checkLine><input type=checkbox name=auto_ping '+(a.auto_ping!==false?'checked':'')+'> Automatic link health</label><small>Test known equipment and online clients from Home Assistant about once a minute. Only unique private IPv4 addresses qualify. Fixed device checks run separately.</small>'+
+      '<label class=checkLine><input type=checkbox id=alerts '+(c.alerts?'checked':'')+'> Equipment or critical device offline for 2 minutes</label>'+
       '<label class=checkLine><input type=checkbox name=fresh '+(a.new?'checked':'')+'> New client detected</label>'+sourceView()
     const sources='<label class=checkLine><input type=checkbox name=auto '+(a.auto!==false?'checked':'')+'> Automatically match available sensors</label><small>Manual assignments take priority. Clear a field to resume matching.</small><div id=sourceLive>'+sourcePanel()+'</div><a href="/config/integrations/integration/nexus_flow" target="_blank" rel="noopener">Configure RouterOS and SNMP ↗</a>'+
       '<label class=checkLine><input type=checkbox name=reverse_dns '+(a.reverse_dns?'checked':'')+'> Look up local hostnames via reverse DNS</label><small>Uses the Home Assistant resolver for online private addresses.</small>'+
@@ -536,7 +537,7 @@ function settings() {
       '<form id=preferences data-revision="'+rev+'" onsubmit="saveIntel(event)"><datalist id=intelIds>'+cat.map(([id,name])=>'<option value="'+esc(id)+'">'+esc(name)+'</option>').join('')+'</datalist>'+
       section('sources','Data sources',a.auto===false?'Manual overrides':'Automatic matching on',sources)+
       section('provider','Internet',[c.isp_name||isp.source,db.metrics.sources.wan].filter(Boolean).join(' · '),provider)+
-      section('monitor','Monitoring',[c.alerts,a.new].filter(Boolean).length+' alerts enabled',monitor)+
+      section('monitor','Monitoring',(a.auto_ping===false?'Automatic checks off':'Automatic checks on')+' · '+[c.alerts,a.new].filter(Boolean).length+' alerts',monitor)+
       backupSection()+
       '<div class=prefSave><span role=status>Saved</span><button type=submit class=accent disabled>Save changes</button></div></form>'
     const form=$('preferences')

@@ -21,6 +21,10 @@
 
 *Skyline view with simulated devices and readings. The dashboard runs locally inside Home Assistant.*
 
+## [New in 1.3.3](releases/1.3.3.md)
+
+Overview checks link health automatically. Home Assistant tests known private addresses even when the panel is closed. [How background checks work](docs/network-setup.md#automatic-link-health)
+
 ## [New in 1.3.1](releases/1.3.1.md)
 
 Expand **Analytics → Health → Check first** for the devices behind a warning. Inspect a device to test its path. The map shows green for passing checks, amber for warnings, red for down or offline and grey for missing measurements.
@@ -45,7 +49,7 @@ Route cables on separate tracks in Setup, preview 40 models and review detected 
 
 ## [Build your network](docs/network-setup.md)
 
-Open **Setup** to build the network in 3D. Drag a connection from a device to its uplink, reorder branches or enable the client layer. Review suggested models and override them when needed. Record cable endpoints, capacity and addresses. Tap any device on Overview to inspect it in isolation, compare source reports and review its local path measurements. Per-device ICMP checks are optional and off by default.
+Open **Setup** to build the network in 3D. Drag a connection from a device to its uplink, reorder branches or enable the client layer. Review suggested models and override them when needed. Record cable endpoints, capacity and addresses. Tap any device on Overview to inspect it in isolation, compare source reports and review its local path measurements. Background path checks are enabled by default. Adjust them in **Setup → Settings → Monitoring**.
 
 ## [Network intelligence](docs/analytics.md)
 

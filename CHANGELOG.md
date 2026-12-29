@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.3.3](releases/1.3.3.md)
+
+Refresh Overview link health automatically from Home Assistant.
+
 ## [1.3.2](releases/1.3.2.md)
 
 Include the Nexus Flow logo alongside the integration icon.

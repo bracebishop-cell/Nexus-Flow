@@ -5,7 +5,7 @@ function samePath(s,n){
 }
 function livePath(n){
     const s=pathChecks.get(n.id)
-    if(!s||!samePath(s,n)||Date.now()-s.at>90000)return null
+    if(!s||!samePath(s,n)||Date.now()-s.at>90000||n.probe?.ts*1000>s.at)return null
     return s
 }
 function recordPath(s,n){
@@ -33,6 +33,7 @@ function pathEvidence(n){
     const grade=assessed(n,db.nodes.find(x=>x.id===n.parent))
     const title={OK:live?.state==='Healthy path'?'Healthy path':'Checks OK',Warning:'Check link',Down:'Down / offline',Unknown:n.arp_match?'Reachable via ARP':live?.state||'Unmeasured'}[grade]
     const lines=[h.port,...(h.issues||[]),...(h.data||[])]
+    if(n.probe?.automatic)lines.push('Background check · '+stamp(n.probe.ts)+(n.probe.error?' · '+n.probe.error:''))
     if(n.address_conflict)lines.push('IP and MAC disagree in MikroTik ARP. Check the DHCP lease and saved IP before testing.')
     else if(n.arp_match)lines.push('MikroTik confirms the IP and MAC via ARP')
     if(port&&port!==h.port)lines.push('MAC learned on '+port+(p?.up!=null?(p.up?' · up':' · down'):'')+(p?.speed?' · '+p.speed:'')+' · may be shared')
@@ -41,7 +42,7 @@ function pathEvidence(n){
         if(live.state==='No replies')lines.push(n.arp_match?'Router sees the device. Check ICMP filtering or sleep mode.':'Check power, IP assignment and ICMP filtering.')
         if(live.state==='Healthy path'&&grade!=='OK')lines.push('IP replies are healthy. Check the separate port or tracker warning.')
     }
-    if(grade==='Unknown'&&!live)lines.push(n.ip?'Waiting for a private IP check. For continuous readings enable scheduled ping in Setup.':'Add a private IP or verify the DHCP lease in Setup.')
+    if(grade==='Unknown'&&!live&&!n.probe?.automatic)lines.push(n.ip?'Checking requires a unique private IPv4 address. See Settings → Monitoring.':'Add a private IP or verify the DHCP lease in Setup.')
     return '<div class=between><strong>Link health</strong><b style="color:'+healthColors[grade]+'">'+title+'</b></div><small>'+mediumBadge(n)+esc(lines.filter(Boolean).join(' · '))+'</small>'
 }
 function guidance(n){

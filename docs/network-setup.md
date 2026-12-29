@@ -47,9 +47,9 @@ Explicit identity and wiring overrides win. For competing telemetry, the engine 
 The gateway's WAN latency and loss describe the internet path. Local paths require their own measurements. Under **Setup → device → Path monitoring** choose one or both options.
 
 - Map numeric Home Assistant sensors reporting milliseconds and percent. Confirm the sensors measure the intended endpoint.
-- Enter a private IPv4 address you control, reserve it for this device and enable ping. The receiver uses that fixed address until you change or disable it. The integration sends three ICMP echo requests approximately every minute from Home Assistant. Allow up to two minutes after saving for the first reading. Checks start disabled and support 48 selected addresses with four concurrent tests. The address guard accepts RFC 1918 addresses except those ending in .0 or .255. No subnet sweeps are performed.
+- Enter a private IPv4 address you control, reserve it for this device and enable ping. The receiver uses that fixed address until you change or disable it. The integration sends three ICMP echo requests approximately every minute from Home Assistant. Allow up to two minutes after saving for the first reading. Fixed checks start disabled and support 48 selected addresses with four concurrent tests. The address guard accepts RFC 1918 addresses except those ending in .0 or .255. No subnet sweeps are performed.
 
-The newest usable result wins per metric. Native ping results expire after 150 seconds. Loss is measured over the latest three requests, so one missed reply is 33.3%. No replies means no measured latency. A sleeping client or firewall may suppress replies. A socket permission error produces an unavailable measurement. Use mapped sensors if your Home Assistant host cannot send ICMP. A ping measures the whole path, including intermediate switches and wireless hops. Use interface counters and radio readings to narrow down the cause.
+Explicit sensors take priority over automatic probes. Other readings use the newest usable result per metric. Native ping results expire after 150 seconds. Loss is measured over the latest three requests, so one missed reply is 33.3%. No replies means no measured latency. A sleeping client or firewall may suppress replies. A socket permission error produces an unavailable measurement. Use mapped sensors if your Home Assistant host cannot send ICMP. A ping measures the whole path, including intermediate switches and wireless hops. Use interface counters and radio readings to narrow down the cause.
 
 ## Detected values
 
@@ -72,4 +72,14 @@ Under **Settings → Devices & services → Nexus Flow**, find network health, o
 
 Tap a device in Overview or Devices to start an immediate check from Home Assistant. The latest ten attempts determine loss. Only replies contribute to mean ping. The device needs a unique private IPv4 address. No replies may indicate ICMP filtering or a sleeping device. A host permission error is shown separately.
 
-New pings stop on exit, cable trace or when the panel is hidden. Focus readings are temporary. The separate per-minute Ping checkbox remains available for ongoing monitoring of reserved addresses.
+The faster focus checks stop on exit, cable trace or when the panel is hidden. Focus readings are temporary. The separate per-minute Ping checkbox remains available for ongoing monitoring of reserved addresses.
+
+## Automatic link health
+
+**Setup → Settings → Monitoring → Automatic link health** is enabled by default. Home Assistant runs the checks once for all dashboards, including when no dashboard is open. Turning it off leaves fixed checks, sensor readings and focus mode available.
+
+Every 15 seconds the scheduler selects up to 12 due paths, oldest first, with up to four automatic tests in parallel. Each test uses three ICMP requests. A typical network with up to 48 paths refreshes in about a minute. Larger networks can take longer. The open Overview reads the latest results every ten seconds. Automatic results expire after 150 seconds and are discarded when a device changes address or path.
+
+Eligible targets are known equipment and clients reported online or confirmed by recent ARP data. A unique private IPv4 address is required. Addresses ending in .0 or .255, address conflicts, separately scheduled devices and devices with both manual path sensors assigned are skipped. No subnet scan is performed.
+
+A failed reply can indicate filtering or sleep. Inspect the device to compare the faster live test with the background readings and port evidence. A successful ping measures the path from Home Assistant. It cannot isolate a cable fault.
