@@ -15,10 +15,18 @@ class NexusPanel extends HTMLElement {
                 composed: true
             })))
         }
-        frame.src = '/nexus_flow_static/index.html?v=110'
+        frame.src = '/nexus_flow_static/index.html?v=111'
         this.replaceChildren(frame)
+        this._frame=frame
+        this._visibility=new IntersectionObserver(([entry])=>{
+            if(frame===this._frame)frame.contentWindow?.nexusVisibility?.(entry.isIntersecting)
+        })
+        this._visibility.observe(frame)
     }
     disconnectedCallback() {
+        this._visibility?.disconnect()
+        this._frame?.contentWindow?.nexusVisibility?.(false)
+        this._frame=null
         this.replaceChildren()
     }
 }

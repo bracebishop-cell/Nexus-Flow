@@ -94,6 +94,7 @@ function chain(i) {
 
 let savedView
 function closeCard() {
+    stopFocusChecks()
     tracing=false;portChoice=""
     document.body.classList.remove('focused')
     if(savedView){[scale,yaw,pitch,panX,panY]=savedView;savedView=null}
@@ -129,6 +130,7 @@ function showCard(resetForm = false) {
     $('drawer').lastElementChild.firstElementChild.textContent=n.role==='isp'?'ISP settings':'Edit in setup'
     const opened=[...$('quick').querySelectorAll('details')].map(d=>d.open)
     focusPanel(n)
+    syncFocusChecks()
     $('quick').insertAdjacentHTML('beforeend',identityPanel(n))
     if(!resetForm)$('quick').querySelectorAll('details').forEach((d,i)=>d.open=!!opened[i])
     trafficCard(n)

@@ -1355,3 +1355,30 @@ class TestIntelligence(unittest.TestCase):
         self.assertEqual(
             self.m["analysis"]["sla"][-1], ["Download", 82, 100, "Mbps", 1]
         )
+
+
+class TestFocusChecks(unittest.IsolatedAsyncioTestCase):
+    async def test_only_current_unique_private_device(self):
+        from nf_test.probes import FocusChecks
+        from unittest.mock import patch, AsyncMock
+
+        checks = FocusChecks()
+        rows = [
+            dict(id="a", ip="192.168.8.3"),
+            dict(id="b", ip="192.168.8.3"),
+            dict(id="c", ip="8.8.8.8"),
+        ]
+        with patch(
+            "nf_test.probes.measure",
+            AsyncMock(return_value={"latency": None, "loss": 100}),
+        ) as ping:
+            checks.refresh(rows)
+            for row in rows:
+                self.assertIn("error", await checks.once(row["id"], row["ip"]))
+            checks.refresh(rows[:1])
+            self.assertIn("error", await checks.once("a", "192.168.8.4"))
+            self.assertEqual((await checks.once("a", "192.168.8.3"))["loss"], 100)
+            self.assertTrue((await checks.once("a", "192.168.8.3"))["busy"])
+            checks.updated -= 30
+            self.assertIn("error", await checks.once("a", "192.168.8.3"))
+            ping.assert_awaited_once_with("192.168.8.3", 1)

@@ -211,6 +211,7 @@ class Monitor:
         self.polling = False
         self.services = {}
         self.probes = probes.Probes()
+        self.focus = probes.FocusChecks()
         self.table_time = 0
         self.collector = None
         self.insight = {}
@@ -377,6 +378,7 @@ class Monitor:
             "metrics": metrics,
             **{k: v for k, v in self.data.items() if k not in ("profiles", "memory")},
         }
+        self.focus.refresh(nodes)
         if catalog:
             result["catalog"] = [
                 [
@@ -525,6 +527,23 @@ class Monitor:
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "nexus_flow/focus_ping",
+        vol.Required("device"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("expected"): vol.All(str, vol.Length(min=1, max=15)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def focus_ping(hass, connection, msg):
+    if not (app := hass.data.get(DOMAIN)):
+        connection.send_error(msg["id"], "unavailable", "Integration not loaded")
+        return
+    result = await app.focus.once(msg["device"], msg["expected"])
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "nexus_flow/read",
         vol.Optional("catalog", default=False): bool,
         vol.Optional("history", default=False): bool,
@@ -598,7 +617,7 @@ async def async_setup(hass, config):
     await hass.http.async_register_static_paths(
         [StaticPathConfig(BASE, str(Path(__file__).parent / "www"), False)]
     )
-    for handler in (read, save):
+    for handler in (read, save, focus_ping):
         websocket_api.async_register_command(hass, handler)
     return True
 
@@ -685,7 +704,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=110",
+        module_url=BASE + "/panel.js?v=111",
         require_admin=True,
     )
     if entry.options.get("collect"):

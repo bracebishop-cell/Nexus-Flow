@@ -66,3 +66,10 @@ Open a device and expand **Link quality**. The score is a heuristic based on ava
 - **Setup → device → Manual sensor overrides** can attach up to 12 existing Home Assistant SNMP sensor readings. Configure SNMP in Home Assistant first.
 
 Under **Settings → Devices & services → Nexus Flow**, find network health, online, active and unreviewed clients, WAN throughput, latency, loss, utilisation, sampled uptime, DNS timing, weakest measured link and per-equipment quality sensors. Binary sensors cover outage, degraded network, newly observed clients, camera trouble and DNS failure. For example, trigger an automation when a monitored AP quality score stays below 60 for five minutes. Check for unavailable readings separately.
+
+
+## Live ping in focus mode
+
+Tap a device in Overview or Devices to start an immediate check from Home Assistant. The latest ten attempts determine loss. Only replies contribute to mean ping. The device needs a unique private IPv4 address. No replies may indicate ICMP filtering or a sleeping device. A host permission error is shown separately.
+
+New pings stop on exit, cable trace or when the panel is hidden. Focus readings are temporary. The separate per-minute Ping checkbox remains available for ongoing monitoring of reserved addresses.

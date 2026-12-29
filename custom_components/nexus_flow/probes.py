@@ -1,7 +1,8 @@
 """Bounded, administrator-selected local ICMP measurements."""
 
 import asyncio
-from time import time
+from time import time, monotonic
+from collections import Counter
 from ipaddress import IPv4Address, IPv4Network
 from .sources import mac_key
 
@@ -87,6 +88,68 @@ def validate(cfg, nodes):
             k = parents.get(k)
 
 
+async def measure(ip, count):
+    from icmplib import async_ping, SocketPermissionError, ICMPLibError
+
+    try:
+        async with asyncio.timeout(2 if count == 1 else 6):
+            for privileged in (False, True):
+                try:
+                    r = await async_ping(
+                        ip, count=count, interval=0.35, timeout=1, privileged=privileged
+                    )
+                    break
+                except SocketPermissionError:
+                    if privileged:
+                        raise
+            if not r.packets_sent:
+                raise OSError()
+            return {
+                "loss": round(100 * (1 - r.packets_received / r.packets_sent), 1),
+                "latency": round(r.avg_rtt, 2) if r.packets_received else None,
+            }
+    except (ICMPLibError, OSError, TimeoutError):
+        return {"error": "ICMP unavailable on this host"}
+
+
+class FocusChecks:
+    """One echo per panel request. No background job or queued work."""
+
+    def __init__(self):
+        self.targets = {}
+        self.updated = 0
+        self.running = set()
+        self.last = {}
+
+    def refresh(self, nodes):
+        counts = Counter(n.get("ip") for n in nodes if n.get("ip"))
+        self.targets = {
+            n["id"]: n["ip"]
+            for n in nodes
+            if n.get("ip") and counts[n["ip"]] == 1 and local(n["ip"])
+        }
+        self.updated = monotonic()
+        self.last = {ip: t for ip, t in self.last.items() if self.updated - t < 2}
+
+    async def once(self, key, expected):
+        ip = self.targets.get(key)
+        now = monotonic()
+        if not ip or ip != expected or now - self.updated > 25:
+            return {"error": "Waiting for a unique private device address"}
+        if (
+            len(self.running) >= 4
+            or ip in self.running
+            or now - self.last.get(ip, -10) < 1
+        ):
+            return {"busy": True}
+        self.running.add(ip)
+        self.last[ip] = now
+        try:
+            return await measure(ip, 1)
+        finally:
+            self.running.discard(ip)
+
+
 class Probes:
     def __init__(self):
         self.results = {}
@@ -97,40 +160,11 @@ class Probes:
             return
         self.busy = True
         try:
-            from icmplib import async_ping, SocketPermissionError, ICMPLibError
-
             pool = asyncio.Semaphore(4)
 
             async def read(k, ip):
                 async with pool:
-                    try:
-                        async with asyncio.timeout(6):
-                            try:
-                                r = await async_ping(
-                                    ip,
-                                    count=3,
-                                    interval=0.35,
-                                    timeout=1,
-                                    privileged=False,
-                                )
-                            except SocketPermissionError:
-                                r = await async_ping(
-                                    ip,
-                                    count=3,
-                                    interval=0.35,
-                                    timeout=1,
-                                    privileged=True,
-                                )
-                        if not r.packets_sent:
-                            raise OSError()
-                        info = dict(
-                            loss=round(
-                                100 * (1 - r.packets_received / r.packets_sent), 1
-                            ),
-                            latency=round(r.avg_rtt, 2) if r.packets_received else None,
-                        )
-                    except (ICMPLibError, OSError, TimeoutError):
-                        info = {"error": "ICMP unavailable on this host"}
+                    info = await measure(ip, 3)
                     self.results[k] = dict(info, ip=ip, ts=int(time()))
 
             targets = [

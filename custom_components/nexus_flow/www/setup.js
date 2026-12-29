@@ -96,7 +96,7 @@ function focusPanel(n){
     const details=Object.entries(n.hive||{}).map(([field,r])=>'<div class=sourceRow><b>'+esc(field)+' · '+esc(r.value)+'</b><small>'+esc(r.source)+(r.ts?' · '+stamp(r.ts):'')+'</small>'+r.other.map(([id,value,t])=>'<small>Alternative · '+esc(id)+' · '+esc(value)+(t?' · '+stamp(t):'')+'</small>').join('')+'</div>').join('')
     const r=n.role==='isp'?db.metrics.latency:p.latency==null?null:[p.latency,'ms']
     const l=n.role==='isp'?db.metrics.loss:p.loss==null?null:[p.loss,'%']
-    $('quick').innerHTML='<div class=tiles>'+tile('Latency',fmt(r))+tile('Packet loss',fmt(l))+'</div><small>'+esc(n.role==='isp'?'WAN sensors':p.error||[p.latency_source,p.loss_source].filter(Boolean).join(' · ')||'Enable ping or map sensors in Setup')+(p.ts?' · '+stamp(p.ts):'')+'</small>'+
+    $('quick').innerHTML='<div id=focusChecks><div class=tiles>'+tile('Latency',fmt(r))+tile('Packet loss',fmt(l))+'</div><small>'+esc(n.role==='isp'?'WAN sensors':p.error||[p.latency_source,p.loss_source].filter(Boolean).join(' · ')||'No private IPv4 address for a live check')+(p.ts?' · '+stamp(p.ts):'')+'</small></div>'+
       (parent?'<p>'+esc(path)+'<br><small>'+esc([n.link,c.cable,c.speed?c.speed+' Mbps':''].filter(Boolean).join(' · '))+'</small></p>':'')
     $('sourceInfo').innerHTML=details||'<p>No competing readings available.</p>'
 }
