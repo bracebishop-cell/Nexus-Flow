@@ -1,40 +1,106 @@
-name: Validate and release Nexus Flow
+name: Integration checks and release
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable version to publish, including v
+        type: string
+        required: true
 permissions:
   contents: read
+
 jobs:
-  checks:
+  hacs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check integration and frontend
+      - uses: hacs/action@main
+        with:
+          category: integration
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: home-assistant/actions/hassfest@master
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Verify integration and installation archive
         run: |
-          python3 -B -m unittest discover -s tests
+          set -euo pipefail
+          python tools/package.py
+          (cd dist && sha256sum -c *.sha256)
+          python -B -m unittest discover -s tests -v
           node --check custom_components/nexus_flow/www/map.js
           node --check custom_components/nexus_flow/www/panel.js
-          python3 -m json.tool hacs.json > /dev/null
-          python3 -m json.tool custom_components/nexus_flow/manifest.json > /dev/null
+          for test in tests/*.cjs; do node "$test"; done
   release:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release Nexus Flow '))
-    needs: checks
+    needs: [checks, hacs, hassfest]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: stable-release
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Publish a versioned integration
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Publish a new manifest version and verify the downloads
         env:
           GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          REQUESTED: ${{ inputs.tag }}
+        shell: bash
         run: |
-          set -eu
-          version=$(python3 -c 'import json,re; v=json.load(open("custom_components/nexus_flow/manifest.json"))["version"]; assert re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+",v); print(v)')
-          test -f "releases/$version.md"
-          if gh release view "$version" > /dev/null 2>&1; then exit 0; fi
-          gh release create "$version" --target "$GITHUB_SHA" --title "Nexus Flow $version" --notes-file "releases/$version.md" --latest
+          set -euo pipefail
+          manifest=custom_components/nexus_flow/manifest.json
+          version=$(jq -er .version "$manifest")
+          tag="v$version"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            old=$(git show "$BEFORE:$manifest" | jq -er .version)
+            if [[ "$old" == "$version" ]]; then
+              echo 'No version change'
+              exit 0
+            fi
+            test "$(printf '%s\n' "$old" "$version" | sort -V | tail -1)" = "$version"
+          else
+            test "$tag" = "$REQUESTED"
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          for ref in "$version" "$tag"; do
+            if git show-ref --verify --quiet "refs/tags/$ref"; then
+              test "$(git rev-parse "$ref^{commit}")" = "$GITHUB_SHA"
+              test "$ref" = "$tag"
+            fi
+          done
+          python tools/package.py
+          (cd dist && sha256sum -c *.sha256)
+
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --latest \
+              --title "Nexus Flow $tag" --notes-file "releases/$tag.md" dist/*
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          gh release view "$tag" --json isDraft,isPrerelease,url | jq -e 'select(.isDraft == false and .isPrerelease == false)'
+          gh release download "$tag" --dir verify
+          for file in dist/*; do cmp "$file" "verify/$(basename "$file")"; done
+          (cd verify && sha256sum -c *.sha256 && unzip -tq *.zip)

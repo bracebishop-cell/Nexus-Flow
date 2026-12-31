@@ -1,6 +1,6 @@
-# Nexus Flow 0.2.0
+# Set up Nexus Flow
 
-Nexus Flow adds an administrator-only Home Assistant sidebar panel for a MikroTik gateway and TP-Link Deco mesh. It reads existing entities locally. It does not configure your routers, scan addresses or log in to your hardware.
+Nexus Flow adds an administrator-only Home Assistant sidebar panel for a MikroTik gateway and TP-Link Deco mesh. Start with existing Home Assistant entities. Optional direct connections and background checks are described in the [monitoring guide](../README.md#automatic-monitoring).
 
 ## Install through Home Assistant Marketplace
 

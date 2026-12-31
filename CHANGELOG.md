@@ -1,6 +1,6 @@
 # Release notes
 
-## [1.3.3](releases/1.3.3.md)
+## [1.3.3](releases/v1.3.3.md)
 
 Refresh Overview link health automatically from Home Assistant.
 

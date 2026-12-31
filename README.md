@@ -1,43 +1,50 @@
 <div align="center">
 
-<img src="custom_components/nexus_flow/brand/icon.png" alt="Nexus Flow nodes logo" width="84">
+<img src="https://raw.githubusercontent.com/bracebishop-cell/Nexus-Flow/main/custom_components/nexus_flow/brand/icon.png" width="88" height="88" alt="Nexus Flow icon">
 
 # Nexus Flow
 
-**See how your MikroTik router, TP-Link Deco mesh and clients connect in Home Assistant.**
+**Map your network and trace connection problems across routers, mesh nodes and clients.**
 
-[![Release](https://img.shields.io/github/v/release/bracebishop-cell/Nexus-Flow?color=36c5aa&label=release)](https://github.com/bracebishop-cell/Nexus-Flow/releases/latest)
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Custom%20integration-28a9df)](https://www.home-assistant.io/)
-[![Setup](https://img.shields.io/badge/Setup-UI%20only-697ddf)](docs/setup.md)
+[![Latest release](https://img.shields.io/github/v/release/bracebishop-cell/Nexus-Flow?color=14aa95&label=release)](https://github.com/bracebishop-cell/Nexus-Flow/releases/latest)
+[![Home Assistant](https://img.shields.io/badge/Home_Assistant-2025.1%2B-168abb)](https://www.home-assistant.io/)
+[![Integration checks](https://github.com/bracebishop-cell/Nexus-Flow/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/bracebishop-cell/Nexus-Flow/actions/workflows/release.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-228666)](LICENSE)
 
 [![Install via Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration)
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration)
 
-[Quick start](#quick-start) · [Setup guide](docs/setup.md) · [Troubleshooting](docs/troubleshooting.md) · [Release notes](CHANGELOG.md)
+[Quick start](#quick-start) · [Setup](docs/setup.md) · [Updates](docs/updates.md) · [Troubleshooting](docs/troubleshooting.md) · [Releases](https://github.com/bracebishop-cell/Nexus-Flow/releases)
 
 </div>
 
-![Nexus Flow Skyline showing a MikroTik gateway, three Deco nodes and four clients](docs/images/skyline.jpg)
+![Nexus Flow Skyline showing a MikroTik gateway, three Deco nodes and four clients](https://raw.githubusercontent.com/bracebishop-cell/Nexus-Flow/main/docs/images/skyline.jpg)
 
 *Skyline view with simulated devices and readings. The dashboard runs locally inside Home Assistant.*
 
-## [New in 1.3.3](releases/1.3.3.md)
+[What changed in recent versions](CHANGELOG.md) · [Connect Nexus Data Hive](https://github.com/bracebishop-cell/Nexus-Data-Hive)
 
-Overview checks link health automatically. Home Assistant tests known private addresses even when the panel is closed. [How background checks work](docs/network-setup.md#automatic-link-health)
+## Quick start
 
-## [New in 1.3.1](releases/1.3.1.md)
+You need a Home Assistant administrator account and existing network entities. Nexus Flow reads enabled trackers and sensors from [MikroTik Extended](https://github.com/Csontikka/ha-mikrotik-extended) and [TP-Link Deco](https://github.com/dkwolf1/ha-deco). The default setup needs no router credentials. An optional read-only RouterOS connection adds local DHCP, ARP, bridge and radio data.
 
-Expand **Analytics → Health → Check first** for the devices behind a warning. Inspect a device to test its path. The map shows green for passing checks, amber for warnings, red for down or offline and grey for missing measurements.
+1. **Install** from [Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration) or [HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration). This is a custom repository. If asked, select **Integration** and restart Home Assistant.
+2. **[Add Nexus Flow](https://my.home-assistant.io/redirect/config_flow_start/?domain=nexus_flow)** under Settings → Devices & services. Refresh your browser and open Nexus Flow in the sidebar.
+3. **Map your sensors** in Nexus Flow → Setup → Settings. Review the detected sources. Leave automatically matched fields empty or choose specific entities and save monitoring.
+4. **Review the map.** Check the main Deco and satellite uplinks. Leave client uplinks on Automatic to follow roaming.
 
-## [New in 1.3.0](releases/1.3.0.md)
+<details>
+<summary>Install by repository URL or manually</summary>
 
-Nexus Flow now matches compatible sensors automatically. Use **Setup → Settings → Data sources** to see the current matches. **Backup & restore** saves your layout and preferences and lets you undo a restore.
+Add the following URL as a custom repository of type **Integration**.
 
-[Install Nexus Data Hive via HACS](https://github.com/bracebishop-cell/Nexus-Data-Hive) for optional direct Huawei monitoring. It works independently and appears in Nexus Flow automatically.
+```text
+https://github.com/bracebishop-cell/Nexus-Flow
+```
 
-## [New in 1.2.0](releases/1.2.0.md)
+For manual installation, extract the [latest release source ZIP](https://github.com/bracebishop-cell/Nexus-Flow/releases/latest) and copy only `custom_components/nexus_flow` into your Home Assistant `config/custom_components` folder. Restart and continue at step 2.
 
-Check **Setup → Settings → Data sources** to see which providers are reporting. Inspect a device for product hints, connection details and the evidence behind its model. [Discovery and identity](docs/device-intelligence.md#discovery-and-identity) explains optional reverse DNS and read-only SNMP.
+</details>
 
 ## Network diagnostics
 
@@ -63,27 +70,6 @@ Open **More → Links** to find weak Wi-Fi, port errors, drops and link changes.
 
 If the living room TV starts buffering, select it on the map. Its focus view shows which Deco serves it and how that node connects to the gateway. Check the signal and traffic readings, then compare them with the router's WAN rates and internet reachability.
 
-## Quick start
-
-You need a Home Assistant administrator account and existing network entities. Nexus Flow reads enabled trackers and sensors from [MikroTik Extended](https://github.com/Csontikka/ha-mikrotik-extended) and [TP-Link Deco](https://github.com/dkwolf1/ha-deco). The default setup needs no router credentials. An optional read-only RouterOS connection adds local DHCP, ARP, bridge and radio data.
-
-1. **Install** from [Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration) or [HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration). This is a custom repository. If asked, select **Integration** and restart Home Assistant.
-2. **[Add Nexus Flow](https://my.home-assistant.io/redirect/config_flow_start/?domain=nexus_flow)** under Settings → Devices & services. Refresh your browser and open Nexus Flow in the sidebar.
-3. **Map your sensors** in Nexus Flow → Setup → Settings. Review the detected sources. Leave automatically matched fields empty or choose specific entities and save monitoring.
-4. **Review the map.** Check the main Deco and satellite uplinks. Leave client uplinks on Automatic to follow roaming.
-
-<details>
-<summary>Install by repository URL or manually</summary>
-
-Add the following URL as a custom repository of type **Integration**.
-
-```text
-https://github.com/bracebishop-cell/Nexus-Flow
-```
-
-For manual installation, extract the [latest release source ZIP](https://github.com/bracebishop-cell/Nexus-Flow/releases/latest) and copy only `custom_components/nexus_flow` into your Home Assistant `config/custom_components` folder. Restart and continue at step 2.
-
-</details>
 
 ## What the dashboard shows
 
@@ -144,3 +130,13 @@ If a node subtotal is missing, Nexus Flow falls back to known clients. Check eac
 The link chart keeps up to 60 minute samples in memory for the first 256 devices and resets on restart. Peaks are sampled. Rankings use the combined reported rates of online tracked clients. Enable client trackers in your source integration to see names.
 
 **Testing** · Version 0.5.0 was tested with simulated entities on Home Assistant Core 2026.2.3. Live hardware and the iOS companion app still need verification.
+
+## Installation and support
+
+For a manual install, open [Releases](https://github.com/bracebishop-cell/Nexus-Flow/releases) and follow the [installation and rollback guide](docs/updates.md). To register the repository manually, use `https://github.com/bracebishop-cell/Nexus-Flow` with category **Integration**.
+
+[Add Nexus Flow to Home Assistant](https://my.home-assistant.io/redirect/config_flow_start/?domain=nexus_flow) · [Report a problem](https://github.com/bracebishop-cell/Nexus-Flow/issues/new/choose) · [Development checks](AGENTS.md)
+
+## License
+
+[MIT](LICENSE) covers the original project code. Third-party components retain their own licences.
