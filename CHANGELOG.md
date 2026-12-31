@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.3.4](releases/v1.3.4.md)
+
+Show the Nexus Flow logo in the Home Assistant sidebar.
+
 ## [1.3.3](releases/v1.3.3.md)
 
 Refresh Overview link health automatically from Home Assistant.

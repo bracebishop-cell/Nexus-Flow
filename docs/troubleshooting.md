@@ -5,6 +5,7 @@
 | Symptom | First check |
 | --- | --- |
 | The sidebar item is missing | Sign in as an administrator. Confirm Nexus Flow is loaded under Devices & services, refresh your browser and check the sidebar visibility settings. |
+| The sidebar still shows the generic network icon | After updating to 1.3.4 or later, restart Home Assistant and reload the browser tab or reopen the companion app. |
 | Only the gateway is visible | In Developer tools → States, look for enabled device trackers. In Nexus Flow → Setup, choose Link or restore an entity for a missing tracker. |
 | Internet says Unknown | Select a separate binary sensor that tests an external destination. A WAN port link only describes that port. |
 | WAN rates are blank | Use a rate sensor with a unit such as bit/s or Mbps. A total in GB cannot show current throughput. |

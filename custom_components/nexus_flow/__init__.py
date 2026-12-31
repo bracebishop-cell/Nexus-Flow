@@ -775,13 +775,16 @@ async def async_setup_entry(hass, entry):
         async_track_time_interval(hass, run_probes, timedelta(seconds=60))
     )
     entry.async_create_background_task(hass, run_probes(), "Network path measurements")
+    icon_url = BASE + "/icon.js?v=134"
+    frontend.add_extra_js_url(hass, icon_url)
+    entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, icon_url))
     await panel_custom.async_register_panel(
         hass,
         "nexus-flow",
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
-        sidebar_icon="mdi:lan",
-        module_url=BASE + "/panel.js?v=133",
+        sidebar_icon="nexus-flow:nodes",
+        module_url=BASE + "/panel.js?v=134",
         require_admin=True,
     )
     if entry.options.get("collect"):
