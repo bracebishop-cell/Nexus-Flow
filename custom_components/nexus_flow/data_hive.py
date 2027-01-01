@@ -1,6 +1,9 @@
 """Consume cached Hive observations without starting a second device session."""
 
 
+import re
+
+
 def _view(entry, now):
     co = getattr(entry, "runtime_data", None)
     snapshot = getattr(co, "network_snapshot", None)
@@ -57,11 +60,13 @@ def adapt(rows, entries, now=None):
             and not getattr(entry, "disabled_by", None)]
 
 
-def router_feed(entries, now, host=None):
+def router_feed(entries, now, host=None, selected=None):
     """An enabled matching entry owns polling even during startup and reconnect."""
     routers = [e for e in entries if e.data.get("provider") == "mikrotik"
                and not getattr(e, "disabled_by", None)]
-    if host:
+    if selected and selected.startswith("hive_router."):
+        routers = [e for e in routers if _gateway_id(e) == selected]
+    elif host:
         routers = [e for e in routers if e.data.get("host") == host]
     if len(routers) != 1:
         return None
@@ -79,3 +84,85 @@ def source_status(entries, now):
         view = _view(entry, now)
         result.append({"title": entry.title, "age": view["age"], "current": view["current"]})
     return result
+
+
+def _gateway_id(entry):
+    return "hive_router." + entry.entry_id
+
+
+def add_cached_records(rows, entries, now):
+    """Read the coordinator directly. Reuse registered entity IDs for saved layouts."""
+    existing = {(r.get("entry"), r.get("uid")): r for r in rows
+                if r.get("source") == "nexus_data_hive"}
+    for entry in entries:
+        kind = entry.data.get("provider")
+        if kind not in ("mikrotik", "deco") or getattr(entry, "disabled_by", None):
+            continue
+        view = _view(entry, now)
+        co = getattr(entry, "runtime_data", None)
+        data = getattr(co, "data", None) or {}
+        updated = now - view["age"] if view.get("age") is not None else 0
+        prefix = entry.entry_id + "_"
+        base = {"entry": entry.entry_id, "last": updated, "reported": updated,
+                "source": "nexus_data_hive", "url": "", "device_name": entry.title}
+        if kind == "mikrotik":
+            tables = view.get("router_tables", {})
+            identity = (tables.get("identity") or [{}])[0].get("name")
+            resource = (tables.get("resource") or [{}])[0]
+            rows.append(dict(base, id=_gateway_id(entry), uid=entry.entry_id,
+                             name=entry.title, source="hive_gateway",
+                             state="online" if view["current"] else "unknown",
+                             a={"ip":entry.data["host"], "identity":identity,
+                                "sw_version":resource.get("version") or data.get("sw_version")},
+                             model=resource.get("board-name") or data.get("model_name")))
+        if not view["current"]:
+            continue
+        for item in view.get("stations", data.get("stations", [])):
+            address = item.get("MacAddress")
+            if not address:
+                continue
+            uid = prefix + address
+            row = existing.get((entry.entry_id, uid))
+            if row is None:
+                row = dict(base, id="device_tracker.hive_" + uid.replace(":", "").lower(),
+                           uid=uid, name=item.get("HostName") or address, virtual=True)
+                rows.append(row)
+            attrs = dict(item.get("attrs", {}), mac=address, ip=item.get("IpAddress"),
+                         rssi=item.get("Rssi"), host_name=item.get("HostName"))
+            row.update(hive_cached=True, a=attrs, state="home" if item.get("connected", True) else "not_home",
+                       reported=updated, mac=address)
+        for key, (label, value, unit, attrs) in data.get("readings", {}).items():
+            uid = prefix + key
+            row = existing.get((entry.entry_id, uid))
+            if row is None:
+                suffix = re.sub("[^a-z0-9_]", "_", uid.lower())
+                row = dict(base, id="sensor.hive_" + suffix, uid=uid, name=entry.title + " " + label)
+                rows.append(row)
+            fields = dict(attrs)
+            if unit:
+                fields["unit_of_measurement"] = unit
+            row.update(hive_cached=True, a=fields, state=str(value), reported=updated)
+
+
+def apply_gateway(node, rows, metrics, cfg, host):
+    """Keep the stable gateway ID and any explicit user name or connectivity sensor."""
+    gateway = next((r for r in rows if r.get("source") == "hive_gateway"
+                    and r["a"]["ip"] == host), None)
+    if not gateway:
+        return
+    attrs = gateway["a"]
+    model = gateway.get("model")
+    if not cfg.get("devices", {}).get("gateway", {}).get("name"):
+        name = attrs.get("identity") or "MikroTik"
+        if name.lower() == "mikrotik" and model:
+            name += " " + str(model)
+        node["name"] = name
+    node["model"] = model or node.get("model") or ""
+    node["firmware"] = attrs.get("sw_version") or ""
+    node["provider"] = "Nexus Data Hive"
+    selected = cfg.get("map", {}).get("router")
+    if not selected or selected == gateway["id"]:
+        node.update(ip=host, entity=gateway["id"], last=gateway["reported"],
+                    status="Online" if gateway["state"] == "online" else "Unknown",
+                    evidence="Nexus Data Hive · RouterOS")
+        metrics["sources"]["automatic"]["router"] = gateway["id"]

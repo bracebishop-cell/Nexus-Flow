@@ -59,3 +59,53 @@ class TestHiveFeed(unittest.TestCase):
         self.assertEqual(fresh["a"]["sw_version"],"test")
         self.assertEqual(stale["state"],"unavailable")
         self.assertEqual(stale["a"],{"master":True})
+
+    def test_empty_registry_and_existing_ids(self):
+        self.router.title = "MikroTik"
+        self.router.runtime_data.data.update(
+            router_tables={"resource":[{"board-name":"Test board","version":"7"}],
+                           "identity":[{"name":"Lab router"}]},
+            readings={"system_cpu_load":("CPU",23,"%",{})},
+            stations=[{"MacAddress":"02:11:22:33:44:55","IpAddress":"192.168.1.42"}],
+        )
+        for rows in ([], [dict(id="sensor.renamed", source="nexus_data_hive",
+                               uid="mt_system_cpu_load",entry="mt",name="Custom CPU")]):
+            original = bool(rows)
+            feed.add_cached_records(rows,[self.router],1001)
+            feed.adapt(rows,[self.router],1001)
+            self.assertEqual(len(rows),3)
+            sensor = next(r for r in rows if r["id"].startswith("sensor."))
+            self.assertEqual(sensor["state"],"23")
+            self.assertEqual(sensor["uid"],"system_cpu_load")
+            if original:
+                self.assertEqual(sensor["id"],"sensor.renamed")
+            node = {"id":"gateway"}
+            feed.apply_gateway(node,rows,{"sources":{"automatic":{}}},{},"192.168.1.1")
+            self.assertEqual((node["name"],node["model"],node["status"]),
+                             ("Lab router","Test board","Online"))
+            self.assertEqual(node["firmware"],"7")
+
+    def test_select_and_stale_gateway(self):
+        self.router.title = "Router"
+        other = Box(entry_id="second",title="Backup",
+                    data={"provider":"mikrotik","host":"192.168.1.2"})
+        entries = [other, self.router]
+        self.assertIsNone(feed.router_feed(entries,1001))
+        self.assertEqual(feed.router_feed(entries,1001,"192.168.1.2","hive_router.mt")[2],
+                         "192.168.1.1")
+        rows = []
+        feed.add_cached_records(rows,entries,1200)
+        self.assertEqual([r["state"] for r in rows],["unknown","unknown"])
+        self.assertFalse(any(r.get("hive_cached") for r in rows))
+
+    def test_direct_deco(self):
+        self.mesh.title = "Mesh"
+        self.mesh.runtime_data = Box(last_update_success=True,data={
+            "polled_at":datetime.fromtimestamp(1000,timezone.utc),
+            "stations":[{"MacAddress":"02:11:22:33:44:56","attrs":{
+                "device_type":"deco","master":True,"deco_model":"S4"}}]})
+        rows=[]
+        feed.add_cached_records(rows,[self.mesh],1020)
+        feed.adapt(rows,[self.mesh],1020)
+        self.assertEqual(rows[0]["source"],"tplink_deco")
+        self.assertEqual(rows[0]["a"]["device_model"],"S4")

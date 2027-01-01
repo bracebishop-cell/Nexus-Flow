@@ -193,7 +193,10 @@ def records(hass):
                 "url": dev.configuration_url if dev and dev.configuration_url else "",
             }
         )
-    aps = data_hive.adapt(rows, hass.config_entries.async_entries("nexus_data_hive"), int(time()))
+    entries = hass.config_entries.async_entries("nexus_data_hive")
+    now = int(time())
+    data_hive.add_cached_records(rows, entries, now)
+    aps = data_hive.adapt(rows, entries, now)
     live_clients(rows, hass.data.get("tplink_deco"))
     huawei.append_access_points(
         rows,
@@ -237,6 +240,7 @@ class Monitor:
         return data_hive.router_feed(
             self.hass.config_entries.async_entries("nexus_data_hive"), now,
             self.options.get("host") if self.options.get("enabled") else None,
+            self.data["cfg"].get("map", {}).get("router"),
         )
 
     async def poll(self, unused=None):
@@ -301,6 +305,8 @@ class Monitor:
             and probes.local(self.options.get("host"))
         ):
             nodes[0]["ip"] = self.options["host"]
+        if hive_ip:
+            data_hive.apply_gateway(nodes[0], rows, metrics, effective, hive_ip)
         if hive_ip and not nodes[0].get("ip"):
             nodes[0]["ip"] = hive_ip
             if self.table_time and nodes[0].get("status") == "Unknown":
@@ -372,6 +378,8 @@ class Monitor:
         if commit:
             enrich.retain(nodes, book, now)
         metrics["direct"] = {
+            "cached_clients": sum(r["id"].startswith("device_tracker.") and r.get("hive_cached", False) for r in rows),
+            "cached_readings": sum(r["id"].startswith("sensor.") and r.get("hive_cached", False) for r in rows),
             "monitoring": "Nexus Data Hive" if self.backend else "Nexus Flow",
             "hive": data_hive.source_status(
                 self.hass.config_entries.async_entries("nexus_data_hive"), now
@@ -849,7 +857,7 @@ async def async_setup_entry(hass, entry):
             async_dispatcher_connect(hass, "nexus_data_hive_ready", hive_ready)
         )
         await _standalone_monitoring(hass, entry, app)
-    icon_url = BASE + "/icon.js?v=151"
+    icon_url = BASE + "/icon.js?v=160"
     frontend.add_extra_js_url(hass, icon_url)
     entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, icon_url))
     await panel_custom.async_register_panel(
@@ -858,7 +866,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="nexus-flow:nodes",
-        module_url=BASE + "/panel.js?v=151",
+        module_url=BASE + "/panel.js?v=160",
         require_admin=True,
     )
     if entry.options.get("enabled"):

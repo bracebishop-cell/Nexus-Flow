@@ -28,3 +28,7 @@ Check the last successful poll for each entry in Nexus Data Hive. Router tables 
 If Monitoring shows Nexus Flow, check that Hive 1.2.0 or later is configured and loaded. Restart Home Assistant after updating both integrations. Each configured source has its own freshness indicator.
 
 If a Hive router is reconnecting, Flow waits for that connection. Check credentials in Hive. A stale source can leave a known device visible with unknown status. Confirm that the source has refreshed before checking the physical link.
+
+### Data Hive connection
+
+Check Settings → Data sources for the MikroTik / Deco data received counts. A current source with nonzero counts confirms data reached Flow. An old manual sensor assignment can still override automatic readings. Check sensor overrides and select the intended Data Hive gateway. If no gateway appears, confirm Hive has a configured, enabled MikroTik entry on the same Home Assistant instance.

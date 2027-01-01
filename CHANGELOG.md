@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.6.0](releases/v1.6.0.md)
+
+Read Hive records directly, select a MikroTik gateway and display received data counts.
+
 ## [1.5.1](releases/v1.5.1.md)
 
 Wait for Hive during startup and show the last successful link reply.

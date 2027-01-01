@@ -195,6 +195,7 @@ function showCard(resetForm = false) {
         const linked=db.nodes.filter(v=>v.parent===n.id)
         rows['Direct devices · online / total']=linked.filter(v=>v.status==='Online').length+' / '+linked.length
     }
+    if(n.role==='router'&&n.provider)rows['Data source']=n.provider
     if(n.role==='router')rows['Active WAN']=db.metrics.sources?.wan;
     if (n.role === 'router') keys.slice(6).forEach((k, i) => rows[titles[i + 6]] = fmt(db.metrics[k]))
     if(n.role==='isp') rows={Internet:n.status,'WAN IP':n.ip||'Unavailable','Address source':n.evidence,'Active interface':db.metrics.sources.wan||'Unknown'}
@@ -505,6 +506,7 @@ function options(list, v) {
 function sourcePanel(){
     const m=db.metrics,r=m.direct||{},counts=m.sources?.counts||{},d=m.discovery||{}
     const cards=[['Monitoring',r.monitoring||'Nexus Flow'],['RouterOS',r.status==='Connected'?(r.tables?.length||0)+' tables':r.status||'Off'],['Traffic Flow',m.exports?.state||'Off']]
+    if(r.hive?.length)cards.push(['MikroTik / Deco data received',(r.cached_clients||0)+' trackers · '+(r.cached_readings||0)+' readings'])
     for(const source of r.hive||[])cards.push([source.title,source.age==null?'No readings':(source.current?'Updated ':'Stale · ')+source.age+'s ago'])
     for(const [label,count] of [['Deco',counts.tplink_deco],['MikroTik',counts.mikrotik_extended],['Huawei',db.nodes.filter(n=>n.huawei?.fresh&&!n.huawei.native).length]])
         if(count)cards.push([label,count+(label==='Huawei'?' AP':' entities')])
@@ -519,7 +521,8 @@ function sourcePanel(){
 }
 function autoHint(key){
     const detected=db.metrics.sources?.automatic?.[key] || (key==='router' && db.nodes[0]?.evidence ? db.nodes[0].entity : '')
-    return detected?'Auto · '+detected:'Choose entity'
+    const label=cat.find(x=>x[0]===detected&&x[2]==='hive_gateway')?.[1]
+    return detected?'Auto · '+(label||detected):'Choose entity'
 }
 function settings() {
     rev=db.revision
@@ -531,7 +534,12 @@ function settings() {
     const monitor='<label class=checkLine><input type=checkbox name=auto_ping '+(a.auto_ping!==false?'checked':'')+'> Automatic link health</label><small>Test known equipment and online clients from Home Assistant about once a minute. Only unique private IPv4 addresses qualify. Fixed device checks run separately.</small>'+
       '<label class=checkLine><input type=checkbox id=alerts '+(c.alerts?'checked':'')+'> Equipment or critical device offline for 2 minutes</label>'+
       '<label class=checkLine><input type=checkbox name=fresh '+(a.new?'checked':'')+'> New client detected</label>'+sourceView()
-    const sources='<label class=checkLine><input type=checkbox name=auto '+(a.auto!==false?'checked':'')+'> Automatically match available sensors</label><small>Manual assignments take priority. Clear a field to resume matching.</small><div id=sourceLive>'+sourcePanel()+'</div><a href="/config/integrations/integration/nexus_flow" target="_blank" rel="noopener">Configure RouterOS and SNMP ↗</a>'+
+    const gateways=cat.filter(x=>x[2]==='hive_gateway')
+    const selected=c.map.router||''
+    const choices=[['','Automatic gateway'],...gateways.map(x=>[x[0],x[1]+' · '+x[3]])]
+    if(selected&&!choices.some(x=>x[0]===selected))choices.push([selected,'Current override · '+selected])
+    const picker=gateways.length?'<label>Data Hive gateway<select id=hiveGateway>'+options(choices,selected)+'</select></label>':''
+    const sources=picker+'<label class=checkLine><input type=checkbox name=auto '+(a.auto!==false?'checked':'')+'> Automatically match available sensors</label><small>Manual assignments take priority. Clear a field to resume matching.</small><div id=sourceLive>'+sourcePanel()+'</div><a href="/config/integrations/integration/nexus_flow" target="_blank" rel="noopener">Configure RouterOS and SNMP ↗</a>'+
       '<label class=checkLine><input type=checkbox name=reverse_dns '+(a.reverse_dns?'checked':'')+'> Look up local hostnames via reverse DNS</label><small>Uses the Home Assistant resolver for online private addresses.</small>'+
       '<details><summary>Sensor overrides · '+keys.filter(k=>c.map[k]).length+'</summary><div class=fields>'+keys.map((k,j)=>'<label>'+titles[j]+'<input list=intelIds id=m'+j+' value="'+esc(c.map[k])+'" placeholder="'+esc(autoHint(k))+'"></label>').join('')+'</div></details>'
     $('extra').innerHTML=heading('Settings','Shared in Home Assistant','<button onclick="switchTab(tabs[3])">Back to setup</button>')+
@@ -543,6 +551,10 @@ function settings() {
       '<div class=prefSave><span role=status>Saved</span><button type=submit class=accent disabled>Save changes</button></div></form>'
     const form=$('preferences')
     form._nodes=db.nodes.slice()
+    if($('hiveGateway'))$('hiveGateway').onchange=e=>{
+        $('m0').value=e.target.value
+        $('m0').dispatchEvent(new Event('input',{bubbles:true}))
+    }
     form.oninput=()=>{form.dataset.dirty=1;form.querySelector('button[type=submit]').disabled=false;form.querySelector('[role=status]').textContent='Unsaved changes'}
     const update=()=>form.elements.speed_hour.closest('label').hidden=!form.elements.speed_entity.value
     form.elements.speed_entity.onchange=update
