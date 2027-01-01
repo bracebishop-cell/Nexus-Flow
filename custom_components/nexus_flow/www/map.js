@@ -504,8 +504,9 @@ function options(list, v) {
 
 function sourcePanel(){
     const m=db.metrics,r=m.direct||{},counts=m.sources?.counts||{},d=m.discovery||{}
-    const cards=[['RouterOS',r.status==='Connected'?(r.tables?.length||0)+' tables':r.status||'Off'],['Traffic Flow',m.exports?.state||'Off']]
-    for(const [label,count] of [['Deco',counts.tplink_deco],['MikroTik Extended',counts.mikrotik_extended],['Huawei',db.nodes.filter(n=>n.huawei?.fresh&&!n.huawei.native).length]])
+    const cards=[['Monitoring',r.monitoring||'Nexus Flow'],['RouterOS',r.status==='Connected'?(r.tables?.length||0)+' tables':r.status||'Off'],['Traffic Flow',m.exports?.state||'Off']]
+    for(const source of r.hive||[])cards.push([source.title,source.age==null?'No readings':(source.current?'Updated ':'Stale · ')+source.age+'s ago'])
+    for(const [label,count] of [['Deco',counts.tplink_deco],['MikroTik',counts.mikrotik_extended],['Huawei',db.nodes.filter(n=>n.huawei?.fresh&&!n.huawei.native).length]])
         if(count)cards.push([label,count+(label==='Huawei'?' AP':' entities')])
     if(d['SNMP targets'])cards.push(['SNMP',d.SNMP+' / '+d['SNMP targets']+' responding'])
     for(const n of db.nodes.filter(n=>n.huawei?.native))cards.push([n.name,n.huawei.fresh?n.huawei.coverage:'Nexus Data Hive · stale'])

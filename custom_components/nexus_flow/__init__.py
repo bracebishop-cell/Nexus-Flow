@@ -18,7 +18,7 @@ from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -229,6 +229,7 @@ class Monitor:
         self.collector = None
         self.insight = {}
         self.registry = {}
+        self.backend = None
         self.identity = enrich.Sources()
         self.last_discovery = 0
 
@@ -307,7 +308,14 @@ class Monitor:
         effective, metrics["auto_settings"] = automatic.resolve(rows, nodes, effective)
         if not nodes[0].get("ip") and cfg.get("intel", {}).get("auto", True):
             nodes[0]["ip"] = automatic.private_host(self.hass)
-        if now - self.last_discovery >= 30:
+        if self.backend:
+            self.backend.discover(now)
+            self.registry = self.backend.registry
+            self.services = self.backend.services
+            self.dns = self.backend.dns
+            self.checks = self.backend.checks
+            self.checked = self.backend.checked
+        elif now - self.last_discovery >= 30:
             from homeassistant.helpers import area_registry
 
             self.registry = discovery.registry_info(
@@ -364,6 +372,10 @@ class Monitor:
         if commit:
             enrich.retain(nodes, book, now)
         metrics["direct"] = {
+            "monitoring": "Nexus Data Hive" if self.backend else "Nexus Flow",
+            "hive": data_hive.source_status(
+                self.hass.config_entries.async_entries("nexus_data_hive"), now
+            ),
             "status": self.router_state,
             "tables": list(self.tables),
             "transport": "Nexus Data Hive" if hive_ip else "Standard API · unencrypted"
@@ -697,17 +709,21 @@ async def async_setup(hass, config):
     return True
 
 
-async def async_setup_entry(hass, entry):
-    await aiooui.async_load()
-    app = Monitor(hass)
-    app.options = entry.options
-    app.data = await app.store.async_load() or {
-        "cfg": {"devices": {}, "map": {}},
-        "revision": 0,
-        "events": [],
-        "samples": [],
-    }
-    hass.data[DOMAIN] = app
+async def _standalone_monitoring(hass, entry, app):
+    """Keep existing installations working without a configured Hive."""
+    if entry.options.get("collect"):
+        opts = entry.options
+        app.collector = flows.Collector(
+            opts["exporter"],
+            flows.settings(opts["bind"], opts["exporter"], opts["networks"]),
+        )
+        try:
+            transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(
+                lambda: app.collector, local_addr=(opts["bind"], 2055)
+            )
+            entry.async_on_unload(transport.close)
+        except OSError:
+            app.collector.state = "Cannot bind UDP 2055"
     if "zeroconf" in hass.config.components:
         from homeassistant.components import zeroconf
 
@@ -795,39 +811,6 @@ async def async_setup_entry(hass, entry):
         async_track_time_interval(hass, run_probes, timedelta(seconds=60))
     )
     entry.async_create_background_task(hass, run_probes(), "Network path measurements")
-    icon_url = BASE + "/icon.js?v=140"
-    frontend.add_extra_js_url(hass, icon_url)
-    entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, icon_url))
-    await panel_custom.async_register_panel(
-        hass,
-        "nexus-flow",
-        "nexus-flow-panel",
-        sidebar_title="Nexus Flow",
-        sidebar_icon="nexus-flow:nodes",
-        module_url=BASE + "/panel.js?v=140",
-        require_admin=True,
-    )
-    if entry.options.get("collect"):
-        opts = entry.options
-        app.collector = flows.Collector(
-            opts["exporter"],
-            flows.settings(opts["bind"], opts["exporter"], opts["networks"]),
-        )
-        try:
-            transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(
-                lambda: app.collector, local_addr=(opts["bind"], 2055)
-            )
-            entry.async_on_unload(transport.close)
-        except OSError:
-            app.collector.state = "Cannot bind UDP 2055"
-    if entry.options.get("enabled"):
-        app.router_state = "Connecting"
-        entry.async_create_background_task(hass, app.poll(), "Nexus Flow read")
-        entry.async_on_unload(
-            async_track_time_interval(hass, app.poll, timedelta(seconds=45))
-        )
-    app.tick()
-
     async def automatic_paths(unused=None):
         await app.probes.run_auto()
 
@@ -837,6 +820,55 @@ async def async_setup_entry(hass, entry):
     entry.async_create_background_task(
         hass, automatic_paths(), "Nexus Flow link health"
     )
+
+async def async_setup_entry(hass, entry):
+    await aiooui.async_load()
+    app = Monitor(hass)
+    app.options = entry.options
+    app.data = await app.store.async_load() or {
+        "cfg": {"devices": {}, "map": {}},
+        "revision": 0,
+        "events": [],
+        "samples": [],
+    }
+    hass.data[DOMAIN] = app
+    factory = hass.data.get("nexus_data_hive.monitoring.v1")
+    if factory:
+        app.backend = factory(hass, entry, app.data)
+        app.identity = app.backend.identity
+        app.probes = app.backend.probes
+        app.focus = app.backend.focus
+        await app.backend.start(entry)
+        app.collector = app.backend.collector
+    else:
+        @callback
+        def hive_ready():
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+
+        entry.async_on_unload(
+            async_dispatcher_connect(hass, "nexus_data_hive_ready", hive_ready)
+        )
+        await _standalone_monitoring(hass, entry, app)
+    icon_url = BASE + "/icon.js?v=150"
+    frontend.add_extra_js_url(hass, icon_url)
+    entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, icon_url))
+    await panel_custom.async_register_panel(
+        hass,
+        "nexus-flow",
+        "nexus-flow-panel",
+        sidebar_title="Nexus Flow",
+        sidebar_icon="nexus-flow:nodes",
+        module_url=BASE + "/panel.js?v=150",
+        require_admin=True,
+    )
+    if entry.options.get("enabled"):
+        app.router_state = "Connecting"
+        entry.async_create_background_task(hass, app.poll(), "Nexus Flow read")
+        entry.async_on_unload(
+            async_track_time_interval(hass, app.poll, timedelta(seconds=45))
+        )
+    app.tick()
+
     await hass.config_entries.async_forward_entry_setups(
         entry, ["sensor", "binary_sensor"]
     )

@@ -26,7 +26,7 @@
 
 ## Quick start
 
-Use [Nexus Data Hive](https://github.com/bracebishop-cell/Nexus-Data-Hive) 1.1.0 or later for local MikroTik, Deco and Huawei monitoring. See [setup](docs/setup.md) before changing providers.
+Use [Nexus Data Hive](https://github.com/bracebishop-cell/Nexus-Data-Hive) 1.2.0 or later for shared monitoring and local MikroTik, Deco and Huawei monitoring. See [setup](docs/setup.md) before changing providers.
 
 You need a Home Assistant administrator account and existing network entities. Nexus Flow reads enabled trackers and sensors from [MikroTik Extended](https://github.com/Csontikka/ha-mikrotik-extended) and [TP-Link Deco](https://github.com/dkwolf1/ha-deco). The default setup needs no router credentials. An optional read-only RouterOS connection adds local DHCP, ARP, bridge and radio data.
 

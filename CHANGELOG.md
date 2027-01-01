@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.5.0](releases/v1.5.0.md)
+
+Use a shared Hive monitoring session and show source freshness.
+
 ## [1.4.0](releases/v1.4.0.md)
 
 Read local RouterOS tables and Deco mesh observations from Nexus Data Hive.

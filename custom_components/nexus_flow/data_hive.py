@@ -36,3 +36,18 @@ def router_feed(entries, now, host=None):
     if not stamp or not 0 <= now - int(stamp.timestamp()) <= 150:
         return ({}, 0, entry.data["host"])
     return data.get("router_tables", {}), int(stamp.timestamp()), entry.data["host"]
+
+
+def source_status(entries, now):
+    """Only return display labels and freshness, never connection settings."""
+    result = []
+    for entry in entries:
+        coordinator = getattr(entry, "runtime_data", None)
+        data = getattr(coordinator, "data", None) or {}
+        stamp = data.get("polled_at") or data.get("last_updated")
+        age = max(0, now - int(stamp.timestamp())) if stamp else None
+        limit = 300 if entry.data.get("provider", "huawei") == "huawei" else 150
+        current = (age is not None and age <= limit
+                   and getattr(coordinator, "last_update_success", False))
+        result.append({"title": entry.title, "age": age, "current": current})
+    return result

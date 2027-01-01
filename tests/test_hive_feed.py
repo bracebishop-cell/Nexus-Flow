@@ -33,3 +33,10 @@ class TestHiveFeed(unittest.TestCase):
         self.assertIsNone(feed.router_feed([self.router], 1010, "192.168.1.2"))
         self.router.runtime_data.last_update_success = False
         self.assertEqual(feed.router_feed([self.router], 1010)[0], {})
+
+    def test_status_redaction(self):
+        self.router.title = "Gateway"
+        self.router.data["password"] = "never expose"
+        self.assertEqual(feed.source_status([self.router], 1015),
+                         [{"title":"Gateway", "current":True, "age":15}])
+        self.assertFalse(feed.source_status([self.router], 1151)[0]["current"])

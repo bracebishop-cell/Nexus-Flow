@@ -24,3 +24,5 @@ Do not post complete state dumps, tokens, credentials or configuration backups.
 ## Missing Hive data
 
 Check the last successful poll for each entry in Nexus Data Hive. Router tables older than 150 seconds are ignored. A mesh-wide client list can identify clients without identifying the serving node. Do not assign a physical uplink based on that alone.
+
+If Monitoring shows Nexus Flow, check that Hive 1.2.0 or later is configured and loaded. Restart Home Assistant after updating both integrations. Each configured source has its own freshness indicator.
