@@ -1,6 +1,10 @@
 # Release notes
 
-## [1.6.1](releases/v1.6.1.md)
+## [1.6.2](releases/v1.6.2.md)
+
+Publish the inventory and topology changes with updated CAPsMAN validation. Version 1.6.1 was never released.
+
+## [1.6.1 (unreleased)](releases/v1.6.1.md)
 
 Reconcile Hive trackers, show registration history, distinguish inferred paths and read Deco internet and performance data.
 
