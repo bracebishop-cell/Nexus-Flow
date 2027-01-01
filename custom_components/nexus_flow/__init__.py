@@ -25,6 +25,7 @@ from homeassistant.util import dt as dt_util
 
 from . import (
     automatic,
+    data_hive,
     discovery,
     enrich,
     flows,
@@ -192,12 +193,13 @@ def records(hass):
                 "url": dev.configuration_url if dev and dev.configuration_url else "",
             }
         )
+    aps = data_hive.adapt(rows, hass.config_entries.async_entries("nexus_data_hive"))
     live_clients(rows, hass.data.get("tplink_deco"))
     huawei.append_access_points(
         rows,
         hass.config_entries.async_entries(huawei.DOMAIN),
         int(time()),
-        hass.config_entries.async_entries("nexus_data_hive"),
+        aps,
     )
     return rows
 
@@ -230,8 +232,14 @@ class Monitor:
         self.identity = enrich.Sources()
         self.last_discovery = 0
 
+    def hive_router(self, now):
+        return data_hive.router_feed(
+            self.hass.config_entries.async_entries("nexus_data_hive"), now,
+            self.options.get("host") if self.options.get("enabled") else None,
+        )
+
     async def poll(self, unused=None):
-        if self.polling:
+        if self.polling or self.hive_router(int(time())) is not None:
             return
         self.polling = True
         try:
@@ -251,6 +259,14 @@ class Monitor:
         rows = records(self.hass)
         cfg = self.data["cfg"]
         now = int(time())
+        hive_ip = None
+        feed = self.hive_router(now)
+        if feed:
+            self.tables, self.table_time, hive_ip = feed
+            self.router_state = "Nexus Data Hive" if self.table_time else "Hive unavailable"
+        elif not self.options.get("enabled") or self.router_state in ("Nexus Data Hive", "Hive unavailable"):
+            self.tables, self.table_time = {}, 0
+            self.router_state = "Disabled" if not self.options.get("enabled") else "Connecting"
         hosts = router.normalize(self.tables)
         for h in hosts.values():
             h["observed"] = self.table_time
@@ -284,6 +300,10 @@ class Monitor:
             and probes.local(self.options.get("host"))
         ):
             nodes[0]["ip"] = self.options["host"]
+        if hive_ip and not nodes[0].get("ip"):
+            nodes[0]["ip"] = hive_ip
+            if self.table_time and nodes[0].get("status") == "Unknown":
+                nodes[0]["status"] = "Online"
         effective, metrics["auto_settings"] = automatic.resolve(rows, nodes, effective)
         if not nodes[0].get("ip") and cfg.get("intel", {}).get("auto", True):
             nodes[0]["ip"] = automatic.private_host(self.hass)
@@ -346,7 +366,7 @@ class Monitor:
         metrics["direct"] = {
             "status": self.router_state,
             "tables": list(self.tables),
-            "transport": "Standard API · unencrypted"
+            "transport": "Nexus Data Hive" if hive_ip else "Standard API · unencrypted"
             if self.options.get("plain_api")
             else "API-SSL",
         }
@@ -775,7 +795,7 @@ async def async_setup_entry(hass, entry):
         async_track_time_interval(hass, run_probes, timedelta(seconds=60))
     )
     entry.async_create_background_task(hass, run_probes(), "Network path measurements")
-    icon_url = BASE + "/icon.js?v=134"
+    icon_url = BASE + "/icon.js?v=140"
     frontend.add_extra_js_url(hass, icon_url)
     entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, icon_url))
     await panel_custom.async_register_panel(
@@ -784,7 +804,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="nexus-flow:nodes",
-        module_url=BASE + "/panel.js?v=134",
+        module_url=BASE + "/panel.js?v=140",
         require_admin=True,
     )
     if entry.options.get("collect"):

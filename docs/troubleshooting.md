@@ -20,3 +20,7 @@
 Record your Home Assistant Core version, Nexus Flow release, source integration versions and browser. Include the view name, expected behaviour and exact steps. Only include redacted log lines relevant to `nexus_flow`.
 
 Do not post complete state dumps, tokens, credentials or configuration backups.
+
+## Missing Hive data
+
+Check the last successful poll for each entry in Nexus Data Hive. Router tables older than 150 seconds are ignored. A mesh-wide client list can identify clients without identifying the serving node. Do not assign a physical uplink based on that alone.

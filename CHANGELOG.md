@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.4.0](releases/v1.4.0.md)
+
+Read local RouterOS tables and Deco mesh observations from Nexus Data Hive.
+
 ## [1.3.4](releases/v1.3.4.md)
 
 Show the Nexus Flow logo in the Home Assistant sidebar.

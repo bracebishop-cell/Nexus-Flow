@@ -2,6 +2,10 @@
 
 Nexus Flow adds an administrator-only Home Assistant sidebar panel for a MikroTik gateway and TP-Link Deco mesh. Start with existing Home Assistant entities. Optional direct connections and background checks are described in the [monitoring guide](../README.md#automatic-monitoring).
 
+## Use Nexus Data Hive 1.1.0 or later
+
+Add one entry for your MikroTik and one for the main Deco under Devices & services → Nexus Data Hive. Disable duplicate polling. Flow reads one Hive router automatically and skips direct polling for a matching router IP. With multiple routers, configure the direct router explicitly. Check manual mappings and confirm the mesh parent links in Setup.
+
 ## Install through Home Assistant Marketplace
 
 [![Open Nexus Flow in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=bracebishop-cell&repository=Nexus-Flow&category=integration)
