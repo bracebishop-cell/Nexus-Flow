@@ -37,6 +37,10 @@ def adapt(rows, entries, now=None):
         if entry is None:
             continue
         kind = entry.data.get("provider")
+        if row.get("id", "").startswith("device_tracker."):
+            suffix = row.get("uid", "").removeprefix(entry.entry_id + "_")
+            if re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", suffix):
+                row["mac"] = suffix
         view = views.get(entry.entry_id)
         if view and not view["current"]:
             # Keep identity and role for saved layouts. Never reuse stale signal,
@@ -47,6 +51,9 @@ def adapt(rows, entries, now=None):
             row["reported"] = 0
         elif kind == "deco" and row.get("id", "").startswith("device_tracker."):
             attrs = dict(row.get("a", {}))
+            if attrs.get("master") and attrs.get("internet") is not None:
+                value = attrs["internet"]
+                attrs["internet_online"] = {"0": False, "1": True}.get(str(value), value)
             if attrs.get("deco_model"):
                 attrs["device_model"] = attrs["deco_model"]
             if attrs.get("firmware"):
@@ -82,7 +89,13 @@ def source_status(entries, now):
     result = []
     for entry in entries:
         view = _view(entry, now)
-        result.append({"title": entry.title, "age": view["age"], "current": view["current"]})
+        status = {"title": entry.title, "age": view["age"], "current": view["current"]}
+        if view["current"] and "stations" in view:
+            status["stations"] = len(view["stations"])
+            readings = (getattr(entry.runtime_data, "data", None) or {}).get("readings", {})
+            if "coverage" in readings:
+                status["coverage"] = readings["coverage"][1]
+        result.append(status)
     return result
 
 
@@ -129,6 +142,12 @@ def add_cached_records(rows, entries, now):
                 rows.append(row)
             attrs = dict(item.get("attrs", {}), mac=address, ip=item.get("IpAddress"),
                          rssi=item.get("Rssi"), host_name=item.get("HostName"))
+            if kind == "deco" and attrs.get("master"):
+                for field in ("cpu_usage", "mem_usage"):
+                    if reading := data.get("readings", {}).get(field):
+                        attrs[field] = [reading[1], reading[2] or ""]
+            if item.get("HostName") and not row.get("user_name"):
+                row["name"] = item["HostName"]
             row.update(hive_cached=True, a=attrs, state="home" if item.get("connected", True) else "not_home",
                        reported=updated, mac=address)
         for key, (label, value, unit, attrs) in data.get("readings", {}).items():
@@ -166,3 +185,24 @@ def apply_gateway(node, rows, metrics, cfg, host):
                     status="Online" if gateway["state"] == "online" else "Unknown",
                     evidence="Nexus Data Hive · RouterOS")
         metrics["sources"]["automatic"]["router"] = gateway["id"]
+
+
+def add_registered_history(archive, nodes, entries, registry):
+    """Keep known trackers searchable after a restart without inventing live links."""
+    enabled = {e.entry_id for e in entries if not getattr(e, "disabled_by", None)}
+    seen = {re.sub("[:-]", "", str(n.get("mac") or "")).lower() for n in nodes + archive}
+    for ent in registry:
+        entry = ent.config_entry_id
+        if (entry not in enabled or ent.platform != "nexus_data_hive"
+                or not ent.entity_id.startswith("device_tracker.") or ent.disabled_by):
+            continue
+        uid = ent.unique_id
+        if not uid.startswith(entry + "_"):
+            continue
+        address = uid[len(entry) + 1:].lower()
+        key = re.sub("[:-]", "", address)
+        if key in seen or not re.fullmatch("[0-9a-f]{12}", key):
+            continue
+        seen.add(key)
+        archive.append(dict(mac=address, name=ent.name or ent.original_name or address,
+                            seen=None, ip=None, kind="Registered tracker"))

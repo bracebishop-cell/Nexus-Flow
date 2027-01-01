@@ -32,3 +32,7 @@ If a Hive router is reconnecting, Flow waits for that connection. Check credenti
 ### Data Hive connection
 
 Check Settings → Data sources for the MikroTik / Deco data received counts. A current source with nonzero counts confirms data reached Flow. An old manual sensor assignment can still override automatic readings. Check sensor overrides and select the intended Data Hive gateway. If no gateway appears, confirm Hive has a configured, enabled MikroTik entry on the same Home Assistant instance.
+
+### Checking a connection
+
+Compare the MAC address and router bridge port in Devices. An inferred path does not confirm a direct cable. A registered-only tracker has no current observation. Check the source age and Deco coverage, then allow two polling intervals after restart. A missing internet report remains unknown unless a configured check confirms connectivity.

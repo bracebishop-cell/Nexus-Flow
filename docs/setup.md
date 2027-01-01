@@ -98,3 +98,7 @@ Save your edits, then open **Setup → Settings → Backup & restore → Downloa
 Use **Choose backup** with a trusted Nexus Flow JSON file up to 8 MB. Review the device counts and enabled checks. **Restore shared settings** replaces settings for all users after confirmation. **Undo last restore** keeps one previous configuration and replaces subsequent changes when applied. After moving to a new installation, check entity IDs and network addresses. Automatic mappings are recalculated against available sources.
 
 With Hive 1.2.1 and Flow 1.5.1 a matching enabled Hive entry owns the router connection during startup and reconnects. Open link details for the last recorded reply and repeated attempts.
+
+### Reading the inventory
+
+Open Devices to compare equipment, clients and previously seen trackers. Select Show all clients on Overview to clear saved filters. Active requires measured traffic. Settings → Data sources shows per-hub records and Deco location coverage. One device can appear in several sources.

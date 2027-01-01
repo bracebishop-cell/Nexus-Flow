@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.6.1](releases/v1.6.1.md)
+
+Reconcile Hive trackers, show registration history, distinguish inferred paths and read Deco internet and performance data.
+
 ## [1.6.0](releases/v1.6.0.md)
 
 Read Hive records directly, select a MikroTik gateway and display received data counts.

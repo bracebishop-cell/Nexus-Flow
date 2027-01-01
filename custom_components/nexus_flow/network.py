@@ -154,7 +154,9 @@ def build(records, cfg, hosts=None, now=0, tables=None):
         key=lambda x: (
             x["source"] != "manual",
             "huawei" not in x,
+            not (x.get("hive_cached") and x["a"].get("device_type") == "deco"),
             "deco" not in x["source"],
+            not x.get("hive_cached"),
             "huawei_parent" in x,
             x["id"] not in overrides,
             not x["id"].startswith("device_tracker."),
@@ -180,7 +182,7 @@ def build(records, cfg, hosts=None, now=0, tables=None):
             and hive.address(r)
         ):
             auto = True
-        node = deco and (
+        node = deco and a.get("device_type") != "client" and (
             any(
                 k in a
                 for k in (
@@ -397,6 +399,7 @@ def build(records, cfg, hosts=None, now=0, tables=None):
         if (
             not p
             and d["role"] == "client"
+            and "capsman" not in (hosts or {}).get(mac_key(d["mac"]), {}).get("sources", [])
             and byid[d["id"]]["source"] in ("mikrotik_extended", "routeros_local")
             and (
                 metrics["sources"]["routerCount"] == 1
@@ -405,11 +408,13 @@ def build(records, cfg, hosts=None, now=0, tables=None):
         ):
             p = "gateway"
             d["evidence"] = "Logical gateway link · intermediate switches unknown"
+            d["inferred"] = d["evidence"]
         if not p and d.get("huawei_key") and d["role"] == "ap":
             p = "gateway"
             d["inferred"] = "Logical gateway path · physical uplink unknown"
         if not p and d["role"] == "main":
             p = "gateway"
+            d["inferred"] = "Logical gateway path · physical uplink unknown"
         if not p and d["role"] == "deco" and not d["hint"]:
             row = byid[d["id"]]
             mains = roots.get(row.get("entry", ""), [])

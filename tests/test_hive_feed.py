@@ -109,3 +109,44 @@ class TestHiveFeed(unittest.TestCase):
         feed.adapt(rows,[self.mesh],1020)
         self.assertEqual(rows[0]["source"],"tplink_deco")
         self.assertEqual(rows[0]["a"]["device_model"],"S4")
+
+    def test_registered_history_deduplicates_by_mac(self):
+        def tracker(mac):
+            return Box(platform="nexus_data_hive", config_entry_id="mesh",
+                       entity_id="device_tracker.test", disabled_by=None, unique_id="mesh_"+mac,
+                       name=None, original_name="Lamp")
+        one, two = tracker("02:11:22:33:44:55"), tracker("02:11:22:33:44:66")
+        archive = []
+        feed.add_registered_history(archive, [{"mac":"021122334455"}], [self.mesh], [one,two,two])
+        self.assertEqual(len(archive), 1)
+        self.assertIsNone(archive[0]["seen"])
+        self.assertEqual(archive[0]["mac"], "02:11:22:33:44:66")
+
+    def test_hive_to_flow_topology(self):
+        import sys
+        from types import ModuleType
+        package = ModuleType("flow_test_network")
+        package.__path__ = [str(Path(feed.__file__).parent)]
+        sys.modules[package.__name__] = package
+        from flow_test_network import network
+
+        def station(last, name, **attrs):
+            return dict(MacAddress="02:11:22:33:44:"+last, HostName=name, attrs=attrs)
+        main = station("01", "Hub", device_type="deco", master=True, internet="connected")
+        sat = station("02", "Study", device_type="deco", master=False, parent_mac=main["MacAddress"])
+        clients = [station(i, "Camera", device_type="client", parent_mac=None,
+                           connection_type="band5", deco_mac=sat["MacAddress"]) for i in ("03","04")]
+        self.mesh.title = "Mesh"
+        self.mesh.runtime_data = Box(last_update_success=True, data={
+            "polled_at":datetime.fromtimestamp(1000, timezone.utc),
+            "stations":[main,sat,*clients], "readings":{"cpu_usage":("CPU",22,"%",{})}})
+        rows = []
+        feed.add_cached_records(rows,[self.mesh],1010)
+        feed.adapt(rows,[self.mesh],1010)
+        devices, metrics = network.build(rows, {"map":{}, "devices":{}}, now=1010)
+        self.assertEqual(metrics["internet"],"Online")
+        self.assertEqual(next(d for d in devices if d["role"]=="main")["cpu"],[22,"%"])
+        satellite = next(d for d in devices if d["role"]=="deco")
+        cameras = [d for d in devices if d["role"]=="client"]
+        self.assertEqual(len(cameras),2)
+        self.assertTrue(all(d["parent"]==satellite["id"] for d in cameras))

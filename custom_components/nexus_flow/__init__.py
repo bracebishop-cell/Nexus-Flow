@@ -180,6 +180,7 @@ def records(hass):
                 "state": st.state,
                 "a": st.attributes,
                 "name": st.name,
+                "user_name": bool(ent and getattr(ent, "name", None) or dev and dev.name_by_user),
                 "source": ent.platform if ent else "",
                 "uid": ent.unique_id if ent else "",
                 "entry": (ent.config_entry_id or "") if ent else "",
@@ -370,6 +371,10 @@ class Monitor:
             now,
             commit,
         )
+        data_hive.add_registered_history(
+            metrics["archive"], nodes, self.hass.config_entries.async_entries("nexus_data_hive"),
+            er.async_get(self.hass).entities.values(),
+        )
         if commit:
             for n in nodes:
                 mac = mac_key(n["mac"])
@@ -457,6 +462,10 @@ class Monitor:
             if effective.get("intel", {}).get("watchdog") and now - self.checked < 130
             else []
         )
+        if (metrics["internet"] == "Unknown" and not effective.get("map", {}).get("internet")
+                and any(ms is not None for _, ms in checks)):
+            metrics["internet"] = "Online"
+            metrics["sources"]["automatic"]["internet"] = "Internet watchdog"
         intelligence.analyze(
             nodes, metrics, effective, self.data["memory"], now, commit, checks, rows
         )
@@ -857,7 +866,7 @@ async def async_setup_entry(hass, entry):
             async_dispatcher_connect(hass, "nexus_data_hive_ready", hive_ready)
         )
         await _standalone_monitoring(hass, entry, app)
-    icon_url = BASE + "/icon.js?v=160"
+    icon_url = BASE + "/icon.js?v=161"
     frontend.add_extra_js_url(hass, icon_url)
     entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, icon_url))
     await panel_custom.async_register_panel(
@@ -866,7 +875,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="nexus-flow:nodes",
-        module_url=BASE + "/panel.js?v=160",
+        module_url=BASE + "/panel.js?v=161",
         require_admin=True,
     )
     if entry.options.get("enabled"):

@@ -12,12 +12,16 @@ TABLES = {
     ),
     "leases": (
         "/ip/dhcp-server/lease/print",
-        "mac-address,address,host-name,status,expires-after,last-seen,server,disabled,active-client-id,client-id,class-id,vendor-class-id,dynamic",
+        "mac-address,address,active-address,host-name,status,expires-after,last-seen,server,disabled,active-client-id,client-id,class-id,vendor-class-id,dynamic",
     ),
     "arp": ("/ip/arp/print", "mac-address,address,interface,status,complete,disabled"),
     "bridge": (
         "/interface/bridge/host/print",
         "mac-address,on-interface,bridge,local,vid",
+    ),
+    "capsman": (
+        "/caps-man/registration-table/print",
+        "mac-address,interface,rx-signal,tx-rate,rx-rate,uptime",
     ),
     "wifi": (
         "/interface/wifi/registration-table/print",
@@ -148,7 +152,7 @@ def yes(v):
 def normalize(tables):
     hosts = {}
     own = {mac_key(r.get("mac-address")) for r in tables.get("ports", [])}
-    for group in ("leases", "arp", "bridge", "wifi", "wireless", "neighbors"):
+    for group in ("leases", "arp", "bridge", "capsman", "wifi", "wireless", "neighbors"):
         for r in tables.get(group, []):
             mac = mac_key(r.get("mac-address"))
             if (
@@ -180,7 +184,7 @@ def normalize(tables):
                     if "dynamic" in r
                     else "",
                     hostname=r.get("host-name"),
-                    ip=r.get("address"),
+                    ip=r.get("active-address") or r.get("address"),
                     lease=r.get("expires-after"),
                     dhcp_server=r.get("server"),
                     lease_seen=r.get("last-seen"),
@@ -198,10 +202,10 @@ def normalize(tables):
                 elif port:
                     h["bridge_port"] = port
                 h.update(bridge=r.get("bridge"), vlan=r.get("vid"))
-            if group in ("wifi", "wireless"):
+            if group in ("wifi", "wireless", "capsman"):
                 h.update(
                     wifi=r.get("interface"),
-                    signal=r.get("signal") or r.get("signal-strength"),
+                    signal=r.get("signal") or r.get("signal-strength") or r.get("rx-signal"),
                     ccq=r.get("tx-ccq"),
                     rx=r.get("rx-rate"),
                     tx=r.get("tx-rate"),

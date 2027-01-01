@@ -101,7 +101,9 @@ def fuse(nodes, records, hosts, devices, now, online, metric):
             if n["role"] != "router" or explicit:
                 offer("status", status, 95 if explicit else 88 if deco else 78, src, ts)
             if n["role"] == "client":
-                offer("identity", r.get("name"), 85 if deco else 78, src, ts)
+                label = r.get("name")
+                if label and not mac_key(label) and label != a.get("ip"):
+                    offer("identity", label, 85 if deco else 78, src, ts)
             if status != "Online":
                 continue
             for k in ("ip_address", "ip", "address", "ip-address"):
@@ -168,7 +170,7 @@ def fuse(nodes, records, hosts, devices, now, online, metric):
             if h.get("wifi"):
                 offer("link", "Wi-Fi", 96, "RouterOS radio", ts)
                 offer("signal", h.get("signal"), 96, "RouterOS radio", ts)
-                if n["role"] == "client":
+                if n["role"] == "client" and "capsman" not in h.get("sources", []):
                     offer("parent", "gateway", 96, "RouterOS radio", ts)
         for field in ("name", "ip", "mac", "link", "parent"):
             offer(field, opt.get(field), 200, "Network setup")

@@ -140,6 +140,8 @@ function showCard(resetForm = false) {
     let rows = {
         'Status': n.status,'Approval':n.role==='client'?n.trust:null,
         'Source': n.provider,
+        'Path evidence': n.inferred || n.hive?.parent?.source,
+        'Router bridge port': n.observed_port,
         'Status source': n.evidence,
         'Model': n.model,
         'Hardware': n.hardware,
@@ -300,6 +302,9 @@ function display() {
     const all=db.nodes, nets=all.filter(n=>n.role!=='client'),clients=all.filter(n=>n.role==='client')
     if(parentFilter && parentFilter!=='unassigned'&&!nets.some(n=>n.id===parentFilter))parentFilter=''
     const active=clients.filter(n=>n.id===openId||matches(n))
+    const omitted=clients.length-active.length
+    $('hiddenClients').hidden=!omitted
+    $('hiddenReason').textContent=omitted+' hidden'+(mode===2?' · Active requires traffic':' by filters')
     $('filterValue').textContent='Filter · '+filterText()
     const isp=db.metrics.sources.isp
     nodes=nets.concat(active,[{id:'isp',name:isp.name,ip:isp.ip,role:'isp',status:db.metrics.internet,asset:9,
@@ -434,12 +439,16 @@ function inventory(){
     const list=db.nodes.map((n,i)=>[n,i]).filter(([n])=>visibleDevice(n))
     const count=list.filter(([n])=>n.status==='Online').length
     let body=heading(tab,count+' online · '+list.length+' shown','<button onclick="openFilter()">Filter · '+filterText()+'</button>')
+    const equipment=db.nodes.filter(n=>n.role!=='client').length
+    const hidden=db.nodes.length-list.length
+    body+='<div class=inventoryNote><span>'+equipment+' equipment · '+(db.nodes.length-equipment)+' clients · '+(db.metrics.archive||[]).length+' previously seen</span>'+
+        (hidden?'<button onclick="chooseFilter(0)">Show all · '+hidden+' hidden</button>':'')+'</div>'
     body+='<div class=inventory>'
     for(const [n,i] of list){
         const parent=db.nodes.find(x=>x.id===n.parent)
         const link=n.role==='router'?'Internet':parent?.name||'Unassigned'
-        const hint=[link,n.inferred?'Inferred':n.link===n.medium?'':n.link].filter(Boolean).join(' · ')
-        const sub=[n.role==='main'?'Main Deco':n.role==='deco'?'Satellite':n.kind,n.ip||n.mac].filter(Boolean).join(' · ')
+        const hint=[link,n.inferred?'Inferred':'',n.link===n.medium?'':n.link,n.observed_port?'Router port '+n.observed_port:''].filter(Boolean).join(' · ')
+        const sub=[n.role==='main'?'Main Deco':n.role==='deco'?'Satellite':n.kind,n.ip,n.mac===n.name?'':n.mac].filter(Boolean).join(' · ')
         const icon='<span class=glyph>'+glyph(glyphs[n.asset]||glyphs[({32:2,33:3,34:3,35:11,36:8,37:7,38:12,39:11})[n.asset]]||'M3 4h18v16H3zM8 12h8')+'</span>'
         const name='<span class=identity><strong>'+esc(n.name)+'</strong><small>'+esc(sub)+'</small></span>'
         body+='<button class="unit" onclick="jump('+i+')">'+icon+name+badge(n)+
@@ -452,7 +461,7 @@ function inventory(){
         body+='</button>'
     }
     const archive=db.metrics.archive||[]
-    const old= archive.length && mode===0 && !search && !parentFilter && !mediumFilter?'<details><summary>Previously seen · '+archive.length+'</summary>'+archive.map(n=>'<div class=sensor><span>'+esc(n.name)+'<small>'+esc(n.mac)+'</small></span><small>'+esc(stamp(n.seen))+'</small></div>').join('')+'</details>':''
+    const old= archive.length && mode===0 && !parentFilter && !mediumFilter?'<details><summary>Previously seen · '+archive.length+'</summary>'+archive.filter(n=>[n.name,n.mac,n.ip].join(' ').toLowerCase().includes(search.trim().toLowerCase())).map(n=>'<div class=sensor><span>'+esc(n.name)+'<small>'+esc(n.mac)+'</small></span><small>'+esc(n.seen?stamp(n.seen):'Registered only')+'</small></div>').join('')+'</details>':''
     return body+'</div>'+old+(list.length?'':'<p>No matching devices.</p>')
 }
 function chart(samples,index,key){
@@ -507,7 +516,10 @@ function sourcePanel(){
     const m=db.metrics,r=m.direct||{},counts=m.sources?.counts||{},d=m.discovery||{}
     const cards=[['Monitoring',r.monitoring||'Nexus Flow'],['RouterOS',r.status==='Connected'?(r.tables?.length||0)+' tables':r.status||'Off'],['Traffic Flow',m.exports?.state||'Off']]
     if(r.hive?.length)cards.push(['MikroTik / Deco data received',(r.cached_clients||0)+' trackers · '+(r.cached_readings||0)+' readings'])
-    for(const source of r.hive||[])cards.push([source.title,source.age==null?'No readings':(source.current?'Updated ':'Stale · ')+source.age+'s ago'])
+    for(const source of r.hive||[]){
+        const age=source.age==null?'No readings':(source.current?'Updated ':'Stale · ')+source.age+'s ago'
+        cards.push([source.title,[age,source.stations==null?'':source.stations+' records',source.coverage].filter(Boolean).join(' · ')])
+    }
     for(const [label,count] of [['Deco',counts.tplink_deco],['MikroTik',counts.mikrotik_extended],['Huawei',db.nodes.filter(n=>n.huawei?.fresh&&!n.huawei.native).length]])
         if(count)cards.push([label,count+(label==='Huawei'?' AP':' entities')])
     if(d['SNMP targets'])cards.push(['SNMP',d.SNMP+' / '+d['SNMP targets']+' responding'])
@@ -637,7 +649,7 @@ window.startNexus = (fn, menu) => {
 
 let rowSpace=100, colSpace=100, tracks=[]
 function positions(){
-    const out=[], rows=[], slots=[], columns=W<620?3:W<960?5:7
+    const out=[], rows=[], slots=[], columns=W<480?2:W<620?3:W<960?5:7
     const nets=[], clients=new Map(), children=new Map()
     indices.forEach((p,i)=>{
         const table=nodes[i].role==='client'?clients:children

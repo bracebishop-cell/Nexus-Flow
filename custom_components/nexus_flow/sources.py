@@ -171,11 +171,11 @@ def resolve(records, cfg):
         and r["id"].startswith(("device_tracker.", "binary_sensor."))
         and str(r["a"].get("master")).lower() in ("true", "1")
     ]
-    main = unique(mains)
+    main = unique([r for r in mains if r.get("hive_cached")] or mains)
     if main and available(main):
         mac = mac_key(main["a"].get("mac") or main.get("mac"))
         internet = diagnostics.get(mac, {}).get("internet_online")
-        if internet:
+        if available(internet):
             candidates["internet"] = internet["id"]
     if cfg.get("intel", {}).get("auto", True):
         from .automatic import external_ping
@@ -249,6 +249,10 @@ def enrich(devices, metrics, ctx, byid, mappings, metric, online, first):
                 ]:
                     if v := metric(sensors.get(source)):
                         d[field] = v
+                    elif r.get("hive_cached") and source in ("cpu_usage", "mem_usage") and a.get(source):
+                        d[field] = a[source]
+                    elif source == "backhaul_speed" and a.get(source) is not None:
+                        d[field] = [a[source], ""]
                 for source, field in [
                     ("connection_type", "link"),
                     ("ip_address", "ip"),
