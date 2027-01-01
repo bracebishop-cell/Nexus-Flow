@@ -26,3 +26,5 @@ Do not post complete state dumps, tokens, credentials or configuration backups.
 Check the last successful poll for each entry in Nexus Data Hive. Router tables older than 150 seconds are ignored. A mesh-wide client list can identify clients without identifying the serving node. Do not assign a physical uplink based on that alone.
 
 If Monitoring shows Nexus Flow, check that Hive 1.2.0 or later is configured and loaded. Restart Home Assistant after updating both integrations. Each configured source has its own freshness indicator.
+
+If a Hive router is reconnecting, Flow waits for that connection. Check credentials in Hive. A stale source can leave a known device visible with unknown status. Confirm that the source has refreshed before checking the physical link.

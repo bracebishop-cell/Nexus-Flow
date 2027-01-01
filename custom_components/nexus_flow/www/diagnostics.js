@@ -33,7 +33,13 @@ function pathEvidence(n){
     const grade=assessed(n,db.nodes.find(x=>x.id===n.parent))
     const title={OK:live?.state==='Healthy path'?'Healthy path':'Checks OK',Warning:'Check link',Down:'Down / offline',Unknown:n.arp_match?'Reachable via ARP':live?.state||'Unmeasured'}[grade]
     const lines=[h.port,...(h.issues||[]),...(h.data||[])]
-    if(n.probe?.automatic)lines.push('Background check · '+stamp(n.probe.ts)+(n.probe.error?' · '+n.probe.error:''))
+    if(n.probe?.ts){
+        const q=n.probe
+        const source=q.focused?'Focus check':q.automatic?'Background check':'Scheduled check'
+        lines.push(source+' · '+stamp(q.ts)+(q.error?' · '+q.error:''))
+        if(q.attempts>1)lines.push(q.attempts+' attempts')
+        if(q.last_reply)lines.push('Last reply · '+stamp(q.last_reply))
+    }
     if(n.address_conflict)lines.push('IP and MAC disagree in MikroTik ARP. Check the DHCP lease and saved IP before testing.')
     else if(n.arp_match)lines.push('MikroTik confirms the IP and MAC via ARP')
     if(port&&port!==h.port)lines.push('MAC learned on '+port+(p?.up!=null?(p.up?' · up':' · down'):'')+(p?.speed?' · '+p.speed:'')+' · may be shared')

@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.5.1](releases/v1.5.1.md)
+
+Wait for Hive during startup and show the last successful link reply.
+
 ## [1.5.0](releases/v1.5.0.md)
 
 Use a shared Hive monitoring session and show source freshness.

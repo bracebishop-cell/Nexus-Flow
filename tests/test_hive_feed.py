@@ -40,3 +40,22 @@ class TestHiveFeed(unittest.TestCase):
         self.assertEqual(feed.source_status([self.router], 1015),
                          [{"title":"Gateway", "current":True, "age":15}])
         self.assertFalse(feed.source_status([self.router], 1151)[0]["current"])
+
+    def test_startup_reserves_router(self):
+        del self.router.runtime_data
+        self.assertEqual(feed.router_feed([self.router],1010,"192.168.1.1"),({},0,"192.168.1.1"))
+        self.router.disabled_by = "user"
+        self.assertIsNone(feed.router_feed([self.router],1010))
+
+    def test_hive_owns_freshness(self):
+        row = dict(source="nexus_data_hive", entry="mesh", state="home",
+                   id="device_tracker.mesh", a={"master":True,"ip":"192.168.1.2",
+                                                "deco_model":"S4","firmware":"test"})
+        self.mesh.runtime_data = Box(network_snapshot=lambda now: {"current":now < 30})
+        fresh, stale = dict(row), dict(row)
+        feed.adapt([fresh], [self.mesh], 20)
+        feed.adapt([stale], [self.mesh], 31)
+        self.assertEqual(fresh["a"]["device_model"],"S4")
+        self.assertEqual(fresh["a"]["sw_version"],"test")
+        self.assertEqual(stale["state"],"unavailable")
+        self.assertEqual(stale["a"],{"master":True})

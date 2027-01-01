@@ -193,7 +193,7 @@ def records(hass):
                 "url": dev.configuration_url if dev and dev.configuration_url else "",
             }
         )
-    aps = data_hive.adapt(rows, hass.config_entries.async_entries("nexus_data_hive"))
+    aps = data_hive.adapt(rows, hass.config_entries.async_entries("nexus_data_hive"), int(time()))
     live_clients(rows, hass.data.get("tplink_deco"))
     huawei.append_access_points(
         rows,
@@ -849,7 +849,7 @@ async def async_setup_entry(hass, entry):
             async_dispatcher_connect(hass, "nexus_data_hive_ready", hive_ready)
         )
         await _standalone_monitoring(hass, entry, app)
-    icon_url = BASE + "/icon.js?v=150"
+    icon_url = BASE + "/icon.js?v=151"
     frontend.add_extra_js_url(hass, icon_url)
     entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, icon_url))
     await panel_custom.async_register_panel(
@@ -858,7 +858,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="nexus-flow:nodes",
-        module_url=BASE + "/panel.js?v=150",
+        module_url=BASE + "/panel.js?v=151",
         require_admin=True,
     )
     if entry.options.get("enabled"):
