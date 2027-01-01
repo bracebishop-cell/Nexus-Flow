@@ -612,7 +612,7 @@ class DeviceTests(unittest.TestCase):
             return []
 
         tables = read_tables(api, ValueError)
-        self.assertEqual(len(tables), 6)
+        self.assertEqual(set(tables), {"neighbors", "leases", "arp", "bridge", "wifi", "ports", "capsman"})
         hosts = normalize(tables)
         self.assertEqual(len(hosts), 1)
         self.assertEqual(hosts["00155d000001"]["bridge_port"], "ether2")
