@@ -23,7 +23,7 @@ def calculate(nodes, metrics, overrides, records, metric):
         router = n["role"] == "router"
         client = n["role"] == "client"
         attached = [x for x in children[key] if x["status"] != "Offline"]
-        clients = [x for x in attached if x["role"] == "client"]
+        clients = [x for x in attached if x["role"] == "client" and not x.get("logical_path")]
         branches = [x for x in attached if x["role"] != "client"]
         top = [
             x for x in clients if x["status"] == "Online" and any(x["flow"]["rates"])

@@ -95,6 +95,10 @@ def source_status(entries, now):
             readings = (getattr(entry.runtime_data, "data", None) or {}).get("readings", {})
             if "coverage" in readings:
                 status["coverage"] = readings["coverage"][1]
+                info = readings["coverage"][3] or {}
+                if "nodes_online" in info:
+                    status["coverage"] += (f" · {info['nodes_queried_successfully']}/{info['nodes_online']} nodes replied"
+                                           f" · {info['located']}/{info['total_clients']} located")
         result.append(status)
     return result
 
@@ -215,6 +219,7 @@ def apply_associations(nodes, inventory, overrides):
     devices = {mac_key(d["mac"]): d for d in inventory.get("devices", [])}
     equipment = {mac_key(n.get("mac")): n for n in nodes
                  if n["role"] in ("main", "deco", "ap", "router") and mac_key(n.get("mac"))}
+    infrastructure_ids = {n["id"] for n in nodes if n["role"] != "client"}
     for n in nodes:
         if n["role"] != "client":
             continue
@@ -227,11 +232,13 @@ def apply_associations(nodes, inventory, overrides):
             n["arp_reply_age"] = age
             if not opt.get("tracker"):
                 n.update(status="Online", evidence="MikroTik ARP reply")
+        saved = opt.get("parent")
+        locked = saved == "none" or saved in infrastructure_ids
         if item.get("ap_conflict"):
             n["ap_conflict"] = True
             n["ap_reports"] = [a.get("name") or a.get("mac") or a["source"]
                                for a in item.get("associations", [])]
-            if not opt.get("parent"):
+            if not locked:
                 n["parent"] = ""
                 n.pop("inferred", None)
                 n.get("hive", {}).pop("parent", None)
@@ -250,9 +257,66 @@ def apply_associations(nodes, inventory, overrides):
             n["status"] = "Online"
         if ap:
             n["ap_id"] = ap["id"]
-            if not opt.get("parent"):
+            if not locked:
                 n["parent"] = ap["id"]
                 n.pop("inferred", None)
                 n["uplink_source"] = report["source"] + " association"
                 if not opt.get("link") and "wi-fi" not in str(n.get("link")).lower():
                     n["link"] = "Wi-Fi"
+
+
+def recover_paths(nodes, inventory, overrides, hosts, gateway_entry=None):
+    """Draw logical paths separately from confirmed client attachments."""
+    from .sources import mac_key
+
+    equipment = {n["id"]: n for n in nodes if n["role"] != "client"}
+    by_mac = {mac_key(n.get("mac")): n for n in equipment.values() if mac_key(n.get("mac"))}
+    devices = {mac_key(d["mac"]): d for d in inventory.get("devices", [])}
+    routers = {s["entry_id"] for s in inventory.get("sources", [])
+               if s["provider"] == "mikrotik" and s["current"]}
+    if not gateway_entry and len(routers) == 1:
+        gateway_entry = next(iter(routers))
+
+    def attach(n, target, label):
+        n.update(parent=target["id"], inferred=label, uplink_source=label, logical_path=True)
+        n.get("hive", {}).pop("parent", None)
+
+    for n in nodes:
+        if n["role"] != "client":
+            continue
+        opt = overrides.get(n["id"], overrides.get(n.get("also"), {}))
+        saved = opt.get("parent")
+        if saved == "none" or saved in equipment:
+            continue
+        if n["parent"] and not n.get("inferred"):
+            continue
+        key = mac_key(n.get("mac"))
+        observations = devices.get(key, {}).get("observations", [])
+        mesh = [r for r in observations if r.get("provider") == "deco"]
+        if not n.get("ap_conflict"):
+            # Covers wired clients and trackers whose preferred record came from another provider.
+            current = {mac_key(r.get("node")) for r in mesh if r.get("node")}
+            if len(current) == 1 and (target := by_mac.get(next(iter(current)))):
+                n.update(parent=target["id"], uplink_source="Deco client table")
+                n.pop("inferred", None)
+                continue
+            previous = {mac_key(r["last_node"]) for r in mesh
+                        if r.get("last_node") and 0 <= r.get("last_age", 180) < 180}
+            if len(previous) == 1 and (target := by_mac.get(next(iter(previous)))):
+                if target["status"] == "Online":
+                    attach(n, target, "Last known Deco · awaiting confirmation")
+                    continue
+        roots = {mac_key(r["mesh"]) for r in mesh if r.get("mesh")}
+        if len(roots) == 1 and (root := by_mac.get(next(iter(roots)))):
+            if root["role"] == "main" and root["status"] == "Online":
+                attach(n, root, "Deco mesh · serving node unknown")
+                continue
+        if n["parent"]:
+            continue
+        host = hosts.get(key, {})
+        seen = any(r.get("provider") == "mikrotik" and r.get("entry_id") == gateway_entry
+                   for r in observations)
+        if seen or host.get("online") or host.get("bridge_port"):
+            attach(n, equipment["gateway"], "Router path · physical connection unknown")
+        else:
+            n["path_reason"] = "Saved uplink unavailable" if saved else "No current uplink report"

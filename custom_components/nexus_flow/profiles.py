@@ -178,7 +178,7 @@ def remember(book, n, now, day, names):
     p = book.setdefault(mac, dict(first=now, history=[], daily={}))
     gap = now - p.get("sample", 0)
     live = n["status"] == "Online"
-    parent = names.get(n["parent"], "")
+    parent = "" if n.get("logical_path") else names.get(n["parent"], "")
     changes = []
     if not p.get("sample"):
         changes.append("First detected")

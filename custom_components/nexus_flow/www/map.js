@@ -144,7 +144,7 @@ function showCard(resetForm = false) {
         'Association source': n.ap_source,
         'Reported locations': n.ap_reports?.join(' · '),
         'ARP reply': n.arp_reply_age!=null?n.arp_reply_age+'s ago':undefined,
-        'Path evidence': n.inferred || n.hive?.parent?.source,
+        'Path evidence': n.path_reason || n.inferred || n.hive?.parent?.source,
         'Router bridge port': n.observed_port,
         'Status source': n.evidence,
         'Model': n.model,
@@ -200,7 +200,7 @@ function showCard(resetForm = false) {
     if (n.role !== 'client' && n.role!=='isp') {
         const associated=db.nodes.filter(v=>v.ap_id===n.id)
         if(associated.length)rows['Associated Wi-Fi clients']=associated.map(v=>v.name).join(', ')
-        const linked=db.nodes.filter(v=>v.parent===n.id)
+        const linked=db.nodes.filter(v=>v.parent===n.id&&!v.logical_path)
         rows['Direct devices · online / total']=linked.filter(v=>v.status==='Online').length+' / '+linked.length
     }
     if(n.role==='router'&&n.provider)rows['Data source']=n.provider
@@ -454,7 +454,7 @@ function inventory(){
         const parent=db.nodes.find(x=>x.id===n.parent)
         const link=n.role==='router'?'Internet':parent?.name||'Unassigned'
         const radio=n.ap_conflict?'AP conflict':n.ap_name?(n.ap_source==='MikroTik radio'?'Radio · ':'AP · ')+n.ap_name:n.role==='client'&&n.medium==='Wi-Fi'&&db.metrics.hiveAssociations?'AP unconfirmed':''
-        const hint=[radio,radio&&(!parent||n.ap_id===parent.id)?'':link,n.inferred?'Inferred':'',n.link===n.medium?'':n.link,n.observed_port?'Router port '+n.observed_port:''].filter(Boolean).join(' · ')
+        const hint=[radio,radio&&(!parent||n.ap_id===parent.id)?'':link,n.logical_path?n.inferred:n.inferred?'Inferred':n.path_reason,n.link===n.medium?'':n.link,n.observed_port?'Router port '+n.observed_port:''].filter(Boolean).join(' · ')
         const sub=[n.role==='main'?'Main Deco':n.role==='deco'?'Satellite':n.kind,n.ip,n.mac===n.name?'':n.mac].filter(Boolean).join(' · ')
         const icon='<span class=glyph>'+glyph(glyphs[n.asset]||glyphs[({32:2,33:3,34:3,35:11,36:8,37:7,38:12,39:11})[n.asset]]||'M3 4h18v16H3zM8 12h8')+'</span>'
         const name='<span class=identity><strong>'+esc(n.name)+'</strong><small>'+esc(sub)+'</small></span>'
@@ -463,7 +463,7 @@ function inventory(){
         const associations=n.role==='client'?[]:db.nodes.filter(d=>d.ap_id===n.id)
         if(associations.length)body+='<span class=summaryLine>'+associations.length+' on Wi-Fi · '+esc(associations.map(d=>d.name).join(', '))+'</span>'
         if(['main','deco'].includes(n.role)){
-            const attached=n.reported_clients?.[0]??db.nodes.filter(d=>d.parent===n.id&&d.role==='client'&&d.status==='Online').length
+            const attached=n.reported_clients?.[0]??db.nodes.filter(d=>d.parent===n.id&&!d.logical_path&&d.role==='client'&&d.status==='Online').length
             body+='<span class=summaryLine>'+esc(attached)+(Number(attached)===1?' client':' clients')+esc(n.backhaul?' · '+fmt(n.backhaul)+' link':n.radio5?' · 5 GHz signal '+n.radio5:'')+'</span>'
         }
         if(['Down','Warning'].includes(n.health.grade))body+='<span class="issue '+n.health.grade+'">'+esc(n.health.issues.join(' · ')||n.health.grade)+'</span>'
@@ -524,6 +524,12 @@ function options(list, v) {
 function sourcePanel(){
     const m=db.metrics,r=m.direct||{},counts=m.sources?.counts||{},d=m.discovery||{}
     const cards=[['Monitoring',r.monitoring||'Nexus Flow'],['RouterOS',r.status==='Connected'?(r.tables?.length||0)+' tables':r.status||'Off'],['Traffic Flow',m.exports?.state||'Off']]
+    if(r.hive?.length){
+        const clients=db.nodes.filter(n=>n.role==='client'&&n.status==='Online')
+        const missing=clients.filter(n=>!n.parent).length
+        const inferred=clients.filter(n=>n.parent&&n.inferred).length
+        cards.push(['Online client paths',(clients.length-inferred-missing)+' reported or assigned · '+inferred+' inferred · '+missing+' unlinked'])
+    }
     if(r.hive?.length)cards.push(['MikroTik / Deco data received',(r.cached_clients||0)+' trackers · '+(r.cached_readings||0)+' readings'])
     for(const source of r.hive||[]){
         const age=source.age==null?'No readings':(source.current?'Updated ':'Stale · ')+source.age+'s ago'

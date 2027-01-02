@@ -40,3 +40,7 @@ Compare the MAC address and router bridge port in Devices. An inferred path does
 ### AP unconfirmed or conflicting reports
 
 A shared router bridge port does not identify an access point. Check the Deco location coverage and Huawei client list. A MikroTik radio interface may represent a managed AP. During roaming, inconsistent provider reports leave the automatic path unset. Manual overrides still apply. A positive ARP reply confirms presence only.
+
+### A client has no line
+
+Check its path evidence in Devices. A manually unassigned client remains unlinked. A device without current network evidence may have no path. For an unavailable saved parent, select Automatic or a current device in Setup. Check the counts in Settings → Data sources before resetting anything.

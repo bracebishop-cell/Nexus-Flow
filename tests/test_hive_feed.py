@@ -170,3 +170,36 @@ class TestHiveFeed(unittest.TestCase):
         self.assertTrue(cameras[0]["ap_conflict"])
         self.assertEqual(cameras[1]["parent"],satellite["id"])
         self.assertNotIn("ap_id", cameras[1])
+
+        # A merged Deco tracker used to hide the router path when its node was missing.
+        for r in rows:
+            if r["a"].get("device_type") == "client":
+                r["a"]["deco_mac"] = None
+        first, second = cameras
+        router = {"provider":"mikrotik","entry_id":"mt"}
+        mesh = {"provider":"deco","mesh":main["MacAddress"]}
+        inventory = {"sources":[dict(router,current=True)],"devices":[
+            {"mac":first["mac"],"observations":[router,mesh]},
+            {"mac":second["mac"],"observations":[router]}]}
+        def render(overrides=None):
+            result, _ = network.build(rows, {"map":{}, "devices":overrides or {}}, now=1010,
+                                      inventory=inventory)
+            return {n["id"]:n for n in result}
+        result = render()
+        hub = next(n for n in result.values() if n["role"]=="main")
+        self.assertEqual(result[first["id"]]["parent"], hub["id"])
+        self.assertTrue(result[first["id"]]["logical_path"])
+        self.assertNotIn("ap_id",result[first["id"]])
+        self.assertEqual(result[second["id"]]["parent"], "gateway")
+        self.assertEqual(hub["flow"]["tracked"],0)
+        mesh.update(last_node=sat["MacAddress"],last_age=80)
+        self.assertEqual(render()[first["id"]]["parent"], satellite["id"])
+        mesh["last_age"]=180
+        self.assertEqual(render()[first["id"]]["parent"], hub["id"])
+        self.assertEqual(render({first["id"]:{"parent":"none"}})[first["id"]]["parent"],"")
+        self.assertEqual(render({first["id"]:{"parent":"gateway"}})[first["id"]]["parent"],"gateway")
+        inventory["devices"][0]["ap_conflict"]=True
+        mesh["last_age"]=15
+        self.assertEqual(render()[first["id"]]["parent"], hub["id"])
+        inventory["devices"][0]["observations"]=[]
+        self.assertEqual(render()[first["id"]]["parent"],"")

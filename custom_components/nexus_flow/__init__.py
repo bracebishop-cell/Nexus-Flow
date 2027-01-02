@@ -868,7 +868,7 @@ async def async_setup_entry(hass, entry):
             async_dispatcher_connect(hass, "nexus_data_hive_ready", hive_ready)
         )
         await _standalone_monitoring(hass, entry, app)
-    icon_url = BASE + "/icon.js?v=170"
+    icon_url = BASE + "/icon.js?v=171"
     frontend.add_extra_js_url(hass, icon_url)
     entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, icon_url))
     await panel_custom.async_register_panel(
@@ -877,7 +877,7 @@ async def async_setup_entry(hass, entry):
         "nexus-flow-panel",
         sidebar_title="Nexus Flow",
         sidebar_icon="nexus-flow:nodes",
-        module_url=BASE + "/panel.js?v=170",
+        module_url=BASE + "/panel.js?v=171",
         require_admin=True,
     )
     if entry.options.get("enabled"):

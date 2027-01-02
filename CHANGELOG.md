@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.7.1](releases/v1.7.1.md)
+
+Recover paths for clients shared between MikroTik and Deco, and show live path coverage.
+
 ## [1.7.0](releases/v1.7.0.md)
 
 Show wireless associations, conflicting AP reports and recent MikroTik ARP confirmations from Hive.

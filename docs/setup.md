@@ -106,3 +106,7 @@ Open Devices to compare equipment, clients and previously seen trackers. Select 
 ### Wireless clients
 
 With Hive 1.3.0, open Devices and look for AP or Radio beside a wireless client. Open the AP and expand Device information for associated clients. Search by AP name to narrow the list. The ARP reply age is measured when the dashboard refreshes.
+
+### Reading client paths
+
+Settings → Data sources shows online paths and the number of Deco nodes that replied. Dashed inferred paths can represent mesh membership, a recent node or a route through the gateway. Devices shows the evidence for each path.

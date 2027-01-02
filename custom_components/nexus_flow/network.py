@@ -496,8 +496,11 @@ def build(records, cfg, hosts=None, now=0, tables=None, inventory=None):
 
     bridge_paths(devices, hosts or {}, overrides, now)
     if inventory:
-        from .data_hive import apply_associations
+        from .data_hive import apply_associations, recover_paths
         metrics['hiveAssociations'] = True
         apply_associations(devices, inventory, overrides)
+        selected = cfg.get("map", {}).get("router") or ""
+        recover_paths(devices, inventory, overrides, hosts or {},
+                      selected.removeprefix("hive_router.") if selected.startswith("hive_router.") else None)
     calculate(devices, metrics, overrides, byid, metric)
     return devices, metrics
