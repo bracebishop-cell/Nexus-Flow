@@ -29,5 +29,5 @@
     "maxminddb==2.8.2",
     "pysnmp>=7.1.38"
   ],
-  "version": "1.6.2"
+  "version": "1.7.0"
 }

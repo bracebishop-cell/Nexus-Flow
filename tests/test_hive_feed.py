@@ -150,3 +150,23 @@ class TestHiveFeed(unittest.TestCase):
         cameras = [d for d in devices if d["role"]=="client"]
         self.assertEqual(len(cameras),2)
         self.assertTrue(all(d["parent"]==satellite["id"] for d in cameras))
+
+        from flow_test_network.data_hive import apply_associations
+        reports = [{"mac":c["mac"], "association":{"name":"Study","source":"Deco",
+                    "mac":satellite["mac"],"key":"sat"}} for c in cameras]
+        reports[0]["arp_reply_age"] = 0
+        cameras[0]["status"] = "Offline"
+        apply_associations(devices, {"devices":reports}, {})
+        self.assertEqual(cameras[0]["status"], "Online")
+        self.assertEqual(cameras[0]["arp_reply_age"], 0)
+        self.assertTrue(all(c["ap_name"]=="Study" for c in cameras))
+        self.assertTrue(all(c["ap_id"]==satellite["id"] for c in cameras))
+
+        devices, _ = network.build(rows, {"map":{}, "devices":{}}, now=1010)
+        cameras = [d for d in devices if d["role"]=="client"]
+        conflicts = [{"mac":c["mac"], "ap_conflict":True} for c in cameras]
+        apply_associations(devices, {"devices":conflicts}, {cameras[1]["id"]:{"parent":satellite["id"]}})
+        self.assertFalse(cameras[0]["parent"])
+        self.assertTrue(cameras[0]["ap_conflict"])
+        self.assertEqual(cameras[1]["parent"],satellite["id"])
+        self.assertNotIn("ap_id", cameras[1])

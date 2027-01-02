@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.7.0](releases/v1.7.0.md)
+
+Show wireless associations, conflicting AP reports and recent MikroTik ARP confirmations from Hive.
+
 ## [1.6.2](releases/v1.6.2.md)
 
 Publish the inventory and topology changes with updated CAPsMAN validation. Version 1.6.1 was never released.

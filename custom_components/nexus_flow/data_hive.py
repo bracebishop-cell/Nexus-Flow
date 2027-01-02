@@ -206,3 +206,53 @@ def add_registered_history(archive, nodes, entries, registry):
         seen.add(key)
         archive.append(dict(mac=address, name=ent.name or ent.original_name or address,
                             seen=None, ip=None, kind="Registered tracker"))
+
+
+def apply_associations(nodes, inventory, overrides):
+    """Use current Hive observations, keeping explicit cabling separate."""
+    from .sources import mac_key
+
+    devices = {mac_key(d["mac"]): d for d in inventory.get("devices", [])}
+    equipment = {mac_key(n.get("mac")): n for n in nodes
+                 if n["role"] in ("main", "deco", "ap", "router") and mac_key(n.get("mac"))}
+    for n in nodes:
+        if n["role"] != "client":
+            continue
+        item = devices.get(mac_key(n.get("mac")))
+        if not item:
+            continue
+        opt = overrides.get(n["id"], overrides.get(n.get("also"), {}))
+        age = item.get("arp_reply_age")
+        if age is not None and 0 <= age < 120:
+            n["arp_reply_age"] = age
+            if not opt.get("tracker"):
+                n.update(status="Online", evidence="MikroTik ARP reply")
+        if item.get("ap_conflict"):
+            n["ap_conflict"] = True
+            n["ap_reports"] = [a.get("name") or a.get("mac") or a["source"]
+                               for a in item.get("associations", [])]
+            if not opt.get("parent"):
+                n["parent"] = ""
+                n.pop("inferred", None)
+                n.get("hive", {}).pop("parent", None)
+                n["uplink_source"] = "Conflicting AP reports"
+            continue
+        report = item.get("association")
+        if not report:
+            continue
+        ap = equipment.get(mac_key(report.get("mac")))
+        if not ap and report["source"] == "Huawei":
+            ap = next((d for d in nodes if d.get("huawei_key") == "huawei_ap." + report["key"]
+                       and d["role"] == "ap"), None)
+        n["ap_source"] = report["source"]
+        n["ap_name"] = ap["name"] if ap else report.get("name") or report.get("mac")
+        if not opt.get("tracker"):
+            n["status"] = "Online"
+        if ap:
+            n["ap_id"] = ap["id"]
+            if not opt.get("parent"):
+                n["parent"] = ap["id"]
+                n.pop("inferred", None)
+                n["uplink_source"] = report["source"] + " association"
+                if not opt.get("link") and "wi-fi" not in str(n.get("link")).lower():
+                    n["link"] = "Wi-Fi"

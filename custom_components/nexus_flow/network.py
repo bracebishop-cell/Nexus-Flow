@@ -93,7 +93,7 @@ def metric(rec, rate=False):
     return [round(n, 3), unit]
 
 
-def build(records, cfg, hosts=None, now=0, tables=None):
+def build(records, cfg, hosts=None, now=0, tables=None, inventory=None):
     records = hive.prepare(records, cfg)
     records, mappings, report, ctx = resolve(records, cfg)
     byid = {r["id"]: r for r in records}
@@ -495,5 +495,9 @@ def build(records, cfg, hosts=None, now=0, tables=None):
     from .huawei import bridge_paths
 
     bridge_paths(devices, hosts or {}, overrides, now)
+    if inventory:
+        from .data_hive import apply_associations
+        metrics['hiveAssociations'] = True
+        apply_associations(devices, inventory, overrides)
     calculate(devices, metrics, overrides, byid, metric)
     return devices, metrics

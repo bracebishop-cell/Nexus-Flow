@@ -36,3 +36,7 @@ Check Settings → Data sources for the MikroTik / Deco data received counts. A 
 ### Checking a connection
 
 Compare the MAC address and router bridge port in Devices. An inferred path does not confirm a direct cable. A registered-only tracker has no current observation. Check the source age and Deco coverage, then allow two polling intervals after restart. A missing internet report remains unknown unless a configured check confirms connectivity.
+
+### AP unconfirmed or conflicting reports
+
+A shared router bridge port does not identify an access point. Check the Deco location coverage and Huawei client list. A MikroTik radio interface may represent a managed AP. During roaming, inconsistent provider reports leave the automatic path unset. Manual overrides still apply. A positive ARP reply confirms presence only.

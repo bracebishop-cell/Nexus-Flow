@@ -102,3 +102,7 @@ With Hive 1.2.1 and Flow 1.5.1 a matching enabled Hive entry owns the router con
 ### Reading the inventory
 
 Open Devices to compare equipment, clients and previously seen trackers. Select Show all clients on Overview to clear saved filters. Active requires measured traffic. Settings → Data sources shows per-hub records and Deco location coverage. One device can appear in several sources.
+
+### Wireless clients
+
+With Hive 1.3.0, open Devices and look for AP or Radio beside a wireless client. Open the AP and expand Device information for associated clients. Search by AP name to narrow the list. The ARP reply age is measured when the dashboard refreshes.

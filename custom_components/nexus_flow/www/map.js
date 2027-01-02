@@ -140,6 +140,10 @@ function showCard(resetForm = false) {
     let rows = {
         'Status': n.status,'Approval':n.role==='client'?n.trust:null,
         'Source': n.provider,
+        'Wireless association': n.ap_conflict?'Conflicting reports':n.ap_name,
+        'Association source': n.ap_source,
+        'Reported locations': n.ap_reports?.join(' · '),
+        'ARP reply': n.arp_reply_age!=null?n.arp_reply_age+'s ago':undefined,
         'Path evidence': n.inferred || n.hive?.parent?.source,
         'Router bridge port': n.observed_port,
         'Status source': n.evidence,
@@ -194,6 +198,8 @@ function showCard(resetForm = false) {
         delete rows['Router client RX']; delete rows['Router client TX']; delete rows.Upload
     }
     if (n.role !== 'client' && n.role!=='isp') {
+        const associated=db.nodes.filter(v=>v.ap_id===n.id)
+        if(associated.length)rows['Associated Wi-Fi clients']=associated.map(v=>v.name).join(', ')
         const linked=db.nodes.filter(v=>v.parent===n.id)
         rows['Direct devices · online / total']=linked.filter(v=>v.status==='Online').length+' / '+linked.length
     }
@@ -253,7 +259,7 @@ function matches(n){
     if(mediumFilter==='Link issues'?!['Down','Warning'].includes(n.health?.grade):mediumFilter && n.medium!==mediumFilter)return false
     if(parentFilter && (n.parent||'unassigned')!==parentFilter)return false
     if(mode===4 || mode===1&&n.status!=='Online'||mode===2&&!communicating(n)||mode===3&&n.status!=='Offline')return false
-    return [n.name,n.ip,n.mac,n.entity,parent?.name].join(' ').toLowerCase().includes(search.trim().toLowerCase())
+    return [n.name,n.ip,n.mac,n.entity,n.ap_name,n.ap_source,parent?.name].join(' ').toLowerCase().includes(search.trim().toLowerCase())
 }
 function visibleDevice(n){
     if(n.role==='client')return matches(n)
@@ -447,12 +453,15 @@ function inventory(){
     for(const [n,i] of list){
         const parent=db.nodes.find(x=>x.id===n.parent)
         const link=n.role==='router'?'Internet':parent?.name||'Unassigned'
-        const hint=[link,n.inferred?'Inferred':'',n.link===n.medium?'':n.link,n.observed_port?'Router port '+n.observed_port:''].filter(Boolean).join(' · ')
+        const radio=n.ap_conflict?'AP conflict':n.ap_name?(n.ap_source==='MikroTik radio'?'Radio · ':'AP · ')+n.ap_name:n.role==='client'&&n.medium==='Wi-Fi'&&db.metrics.hiveAssociations?'AP unconfirmed':''
+        const hint=[radio,radio&&(!parent||n.ap_id===parent.id)?'':link,n.inferred?'Inferred':'',n.link===n.medium?'':n.link,n.observed_port?'Router port '+n.observed_port:''].filter(Boolean).join(' · ')
         const sub=[n.role==='main'?'Main Deco':n.role==='deco'?'Satellite':n.kind,n.ip,n.mac===n.name?'':n.mac].filter(Boolean).join(' · ')
         const icon='<span class=glyph>'+glyph(glyphs[n.asset]||glyphs[({32:2,33:3,34:3,35:11,36:8,37:7,38:12,39:11})[n.asset]]||'M3 4h18v16H3zM8 12h8')+'</span>'
         const name='<span class=identity><strong>'+esc(n.name)+'</strong><small>'+esc(sub)+'</small></span>'
         body+='<button class="unit" onclick="jump('+i+')">'+icon+name+badge(n)+
           '<span class=routeLine>'+mediumBadge(n)+esc(hint)+'</span>'+ratePair(n)
+        const associations=n.role==='client'?[]:db.nodes.filter(d=>d.ap_id===n.id)
+        if(associations.length)body+='<span class=summaryLine>'+associations.length+' on Wi-Fi · '+esc(associations.map(d=>d.name).join(', '))+'</span>'
         if(['main','deco'].includes(n.role)){
             const attached=n.reported_clients?.[0]??db.nodes.filter(d=>d.parent===n.id&&d.role==='client'&&d.status==='Online').length
             body+='<span class=summaryLine>'+esc(attached)+(Number(attached)===1?' client':' clients')+esc(n.backhaul?' · '+fmt(n.backhaul)+' link':n.radio5?' · 5 GHz signal '+n.radio5:'')+'</span>'
